@@ -8,7 +8,7 @@ This record covers project-wide changes to structure, builds, and validation. Th
 | --- | --- |
 | [Vector](../m3/vector/DEV_HISTORY.md) | Vector types, storage layout, indexing, and direct output |
 | [Matrix](../m3/matrix/DEV_HISTORY.md) | Matrix storage, indexing, products, and component-wise operations |
-| [Quaternion](../m3/quaternion/DEV_HISTORY.md) | Rotation design and implementation schedule |
+| [Quaternion](../m3/quaternion/DEV_HISTORY.md) | Rotation conventions, API, and Transform orientation |
 | [Math](../m3/math/DEV_HISTORY.md) | Geometry, common math, transforms, and matrix inversion |
 | [Detail](../m3/detail/DEV_HISTORY.md) | Shared type constraints, alignment, and arithmetic helpers |
 | [Tests](../tests/DEV_HISTORY.md) | GLM comparisons, termination cases, regression tests, and benchmarks |
@@ -75,3 +75,25 @@ Quaternion implementation will begin after all confirmed issues from this review
 - Removed automatic compilation database generation from the repository build. It scanned reference targets even during a library-only build. Developers and benchmark scripts now request the relevant database explicitly. The bilingual README includes the external application configuration and the Windows CLANG64 platform selection.
 - Moved `Qualifier` to `m3`, applied the project concept naming convention, and removed the blanket re-export of `m3.detail` and the storage base modules. Type constraints now reject cv-qualified elements and unsupported matrix shapes at template selection.
 - Landed the checked division and inverse APIs, made scalar and column access safe on temporaries, and added a packed matrix export. See the [API guide](API.md) for breaking changes and the [test history](../tests/DEV_HISTORY.md) for validation.
+
+### 2026-12-09 · Set the quaternion and Transform design
+
+The first quaternion API follows the library's column-vector multiplication order. A later `Transform` will store its orientation as a unit quaternion. Euler angles will serve as input and as an editing and display representation. The first increment establishes the quaternion operations that both features will use. See the [confirmed conventions and scope](../m3/quaternion/DEV_HISTORY.md#2026-12-09--confirm-the-quaternion-conventions-and-scope).
+
+### 2026-12-10 · Repair Vec/Mat call paths and package the module interfaces
+
+Matrix compound multiplication by a scalar now reuses vector multiplication for each column, including its narrow-integer arithmetic. Vector and matrix constructors reject arrays with an unknown bound. Callers can publish the bound or explicitly pass a pointer after checking the available length. See the [constructor contract](API.md#types-access-and-lifetime) and the [regression cases](../tests/DEV_HISTORY.md#2026-12-10--add-regressions-from-the-baseline-review).
+
+mcpp loads the reference header paths through a development or benchmark dependency. Its binary packer places all interfaces in one directory, so the vector, matrix and quaternion math partition files now use the names `vector_math.cppm`, `matrix_math.cppm` and `quaternion_math.cppm`. The partitions retain their module names. A Windows MSVC project linked the packaged library, imported `m3` and verified a quaternion rotation against its own GLM 1.0.1 headers. M3Lib's tests used GLM 1.1.0.
+
+### 2026-12-10 · Plan the public 1.0 release after Transform
+
+The maintainer plans to release M3Lib 1.0 after `Transform` is implemented. The aim is to let people try the library in their own projects and use their feedback to guide the remaining features.
+
+Before publishing 1.0, set up the GitHub contribution workflow and walk through it with the maintainer from the beginning. Use a small change to practice creating a branch, opening a pull request, reading GitHub Actions build and test results, responding to review, and merging. The release walkthrough should also cover publishing the version and how users can report their experience through issues.
+
+### 2026-12-10 · Follow up on formatting around C++ module imports
+
+In the three-library benchmark, clang-format 23.1.5 sorted `benchmark_common.hpp` ahead of `directxmath_headers.hpp` when the includes shared one block. The former includes `glm_reference.hpp`, which imports `std`, so sorting headers also changed when the import occurred. A blank line now keeps the DirectXMath and GLM headers ahead of the adapters. [Benchmark include order](../tests/benchmark_threeway.cpp) · [Import in the GLM adapter](../tests/support/glm_reference.hpp)
+
+When revisiting the formatting rules, check two cases. In a named module unit, place legacy headers whose declarations should belong to the global module between `module;` and the named module declaration. The benchmark is an ordinary translation unit that imports modules; it needs its include order preserved and has no global module fragment. Verify that formatting twice preserves both arrangements, then compile a module fixture and the benchmark. [C++ draft on global module fragments](https://eel.is/c++draft/module.global.frag) · [Module units](https://eel.is/c++draft/module.unit)

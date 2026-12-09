@@ -62,7 +62,19 @@ xmake f -c -m debug --toolchain=msvc
 mcpp build
 ```
 
-使用已有的 GCC 安装时，传入 `--toolchain path:<gcc-install-dir>`，并确保 `PATH` 中可以找到 Ninja。
+默认工具链为 `gcc@16.1.0`，离线构建需要 mcpp 已缓存该工具链。使用已有的 GCC 安装时，传入 `--toolchain path:<gcc-install-dir>`，并确保 `PATH` 中可以找到 Ninja。
+
+在 Windows 上，mcpp 2026.11.18.1 使用系统 MSVC 构建 Release 源文件时会传入 `/utf-8 /DNDEBUG`。默认的 `std.ifc` 构建缺少这两个选项，导入时会出现 C5050 警告。在 PowerShell 7 中执行以下命令，可让本次 Release 构建中的标准库模块和项目源文件使用一致的选项。
+
+```powershell
+pwsh -NoProfile -Command {
+    $env:CL += ' /utf-8 /DNDEBUG'
+    mcpp build --toolchain msvc@system --release
+    exit $LASTEXITCODE
+}
+```
+
+构建 Release 二进制包时，在同一代码块内执行 `mcpp pack M3Lib --toolchain msvc@system --release`。使用该 mcpp/MSVC 组合的调用方也可在相同环境中构建 Release 应用。
 
 ## 最小示例
 

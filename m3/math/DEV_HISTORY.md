@@ -9,7 +9,7 @@
 
 ### 2026-11-09 · Correct intermediate calculations for extreme inputs
 
-- `length` converts integer components to the floating-point result type before squaring. The floating-point path uses `hypot` when a direct sum of squares is unsuitable, reducing precision loss from intermediate overflow or underflow. For integer inputs, `distance` computes the unsigned magnitude of each difference before converting to floating point. This preserves the difference between adjacent large integers that would round to the same value if converted first. `normalize` scales components before computing the normalized result on the extreme-value path. See the [geometry implementation](vector.cppm) and [extreme-value tests](../../tests/test_geometry.cpp).
+- `length` converts integer components to the floating-point result type before squaring. The floating-point path uses `hypot` when a direct sum of squares is unsuitable, reducing precision loss from intermediate overflow or underflow. For integer inputs, `distance` computes the unsigned magnitude of each difference before converting to floating point. This preserves the difference between adjacent large integers that would round to the same value if converted first. `normalize` scales components before computing the normalized result on the extreme-value path. See the [geometry implementation](vector_math.cppm) and [extreme-value tests](../../tests/test_geometry.cpp).
 - `smoothstep` handles interval endpoints first. When the interval is too wide, it halves the values before subtracting. Scalar and vector `mod` share the same implementation for extreme values. See the [common math implementation](common.cppm) and [extreme-value tests](../../tests/test_common_math.cpp).
 
 ### 2026-11-09 · Floating-point square matrix inversion
@@ -18,7 +18,7 @@
 
 ### 2026-11-21 · Plan a recoverable matrix inverse
 
-The review retained `inverse` as the value-returning entry point and selected a checked companion for callers that need to recover, provisionally named `try_inverse`. For example, an editor can skip picking an object with a zero scale and continue testing the other objects. The proposed `std::expected` result distinguishes a zero pivot from non-finite input or an intermediate value outside the representable range. An intermediate overflow alone does not establish that the input matrix is singular. The proposed API directs callers that need a success or failure indication to the checked entry point. [Current inversion implementation](matrix.cppm)
+The review retained `inverse` as the value-returning entry point and selected a checked companion for callers that need to recover, provisionally named `try_inverse`. For example, an editor can skip picking an object with a zero scale and continue testing the other objects. The proposed `std::expected` result distinguishes a zero pivot from non-finite input or an intermediate value outside the representable range. An intermediate overflow alone does not establish that the input matrix is singular. The proposed API directs callers that need a success or failure indication to the checked entry point. [Current inversion implementation](matrix_math.cppm)
 
 The review also proposed `std::optional` for a separate projection function when the caller only needs to know whether a finite projected point exists. Today `transform_point` returns the unscaled xyz components when the homogeneous w is zero. This proposal would give callers a way to detect that case. [Point transformation](transform.cppm)
 
@@ -28,7 +28,7 @@ The two comparison libraries illustrate why tests must use the M3Lib contract as
 
 ### 2026-11-21 · Keep integer dot products and define signed input ranges
 
-The maintainer chose to keep the integer `dot` overload and document its supported input range. The first repair will address cancellation cases where an intermediate sum or product would overflow even though the final answer fits. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` must yield `2` without evaluating the overflowing signed sum `M + 2`. The repair must validate the supported range against an exact reference. [Dot product](vector.cppm)
+The maintainer chose to keep the integer `dot` overload and document its supported input range. The first repair will address cancellation cases where an intermediate sum or product would overflow even though the final answer fits. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` must yield `2` without evaluating the overflowing signed sum `M + 2`. The repair must validate the supported range against an exact reference. [Dot product](vector_math.cppm)
 
 For same-type signed `abs` and unary negation, the planned precondition excludes the minimum value of the result type, whose positive magnitude is unrepresentable. A separately named operation returning an unsigned magnitude can be considered when a caller needs the full range. [Absolute value](common.cppm) · [Vector negation](../vector/operators.cppm)
 

@@ -10,7 +10,7 @@ Replace `m3::detail::Qualifier` with `m3::Qualifier` and `m3::detail::VectorLike
 
 On an lvalue vector, `v.x()`, `v.r()`, `v.s()` and `v[0]` refer to the same scalar. Changing one changes every alias. Reading a named component or index on a temporary yields a value. Structured bindings follow the tuple protocol. In particular, a reference returned by an explicit `get<I>(std::move(v))` is valid only while `v` lives. Formatting a vector with `{}` uses the default scalar format, for example `[1, 2, 3]`.
 
-C arrays and fixed-extent spans must contain at least the number of scalars required by the constructor. Any trailing elements are ignored. The raw pointer constructor requires a non-null pointer into a single scalar array with enough remaining elements. A pointer carries no length.
+C arrays and fixed-extent spans must have a known extent of at least the number of scalars required by the constructor. Any trailing elements are ignored. The raw pointer constructor requires a non-null pointer into a single scalar array with enough remaining elements. For an external declaration such as `extern bool flags[];`, use `Vec<3, bool>{&flags[0]}` when the caller can guarantee three elements, or publish the bound in the declaration.
 
 ## Matrix products and storage
 
@@ -62,6 +62,26 @@ if (auto quotient = m3::try_divide(matrix, divisor)) {
 | `out_of_range` | An intermediate or result exceeded the usable numerical range. The solver retries detected range failures with power-of-two column scaling where possible. |
 
 A range error can occur for a mathematically invertible matrix. Near-singular matrices can yield inaccurate finite answers. For a residual check use both `b * inv_b` and `inv_b * b`. The range checks assume masked floating-point exceptions, gradual underflow and disabled fast-math. When applying an inverse, choose the order explicitly, for example `a * inv_b` or `inv_b * a`.
+
+## Quaternion rotations
+
+`Quat<T,Q>` stores floating-point quaternion coefficients. `quat` is the default-aligned float alias. Default construction produces the identity `(0,0,0,1)`. `Quat::from_xyzw(x,y,z,w)` creates a value from raw coefficients. The named accessors read them by value, and `q.to_xyzw()` exports them as an array in that order.
+
+`try_from_axis_angle(axis,radians)` normalizes a finite nonzero axis. A positive quarter-turn about +Z sends +X to +Y. For raw coefficients, use `try_normalize(q)` to obtain a unit quaternion. Both functions return `std::expected<Quat<T,Q>, RotationError>`. A zero axis gives `zero_axis` even at zero angle, an all-zero quaternion gives `zero_norm`, and non-finite input gives `non_finite_input`. With gradual underflow, both functions accept nonzero subnormal inputs.
+
+`a * b` is the Hamilton product. For active rotations it applies `b` first, then `a`. It preserves the product coefficients, so repeated pose updates can be followed by an explicit `try_normalize`. `conjugate(q)` flips the sign of the vector part and represents the inverse rotation for a unit quaternion.
+
+`rotate(q,v)`, `to_mat3(q)` and `to_mat4(q)` expect a finite unit quaternion up to floating-point rounding. They use the same column-vector convention as the rest of M3Lib. The values `q` and `-q` represent the same rotation. `rotate(q,v)` and `to_mat3(q) * v` agree within rounding when the intermediate products and sums fit `T`. `to_mat4(q)` embeds the same rotation in a homogeneous matrix with zero translation.
+
+```cpp
+import std;
+import m3;
+
+const auto rotation = m3::try_from_axis_angle(m3::vec3{0, 0, 2}, std::numbers::pi_v<float> / 2);
+if (rotation) {
+    const auto direction = m3::rotate(*rotation, m3::vec3{1, 0, 0}); // approximately +Y
+}
+```
 
 ## Numerical domains
 

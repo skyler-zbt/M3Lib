@@ -5,18 +5,13 @@ import m3.detail;
 import m3.matrix;
 
 export namespace m3 {
-enum class InverseError {
-  non_finite_input,
-  zero_pivot,
-  out_of_range
-};
+enum class InverseError { non_finite_input, zero_pivot, out_of_range };
 }
 
 namespace m3::detail {
 
 // Some supported C++23 libraries still lack constexpr floating std::abs.
-template <typename T>
-constexpr T inverse_magnitude(T value) noexcept {
+template <typename T> constexpr T inverse_magnitude(T value) noexcept {
   if consteval {
     return value < T{0} ? -value : value;
   } else {
@@ -24,10 +19,10 @@ constexpr T inverse_magnitude(T value) noexcept {
   }
 }
 
-template <typename T>
-constexpr bool inverse_finite(T value) noexcept {
+template <typename T> constexpr bool inverse_finite(T value) noexcept {
   if consteval {
-    return value >= std::numeric_limits<T>::lowest() && value <= std::numeric_limits<T>::max();
+    return value >= std::numeric_limits<T>::lowest() &&
+           value <= std::numeric_limits<T>::max();
   } else {
     return std::isfinite(value);
   }
@@ -35,8 +30,7 @@ constexpr bool inverse_finite(T value) noexcept {
 
 // Runtime IEEE arithmetic can be checked after the operation. Overflowing
 // floating expressions cannot be evaluated in a core constant expression.
-template <typename T>
-constexpr bool product_overflows(T a, T b) noexcept {
+template <typename T> constexpr bool product_overflows(T a, T b) noexcept {
   a = inverse_magnitude(a);
   if (a <= T{1}) {
     return false;
@@ -52,16 +46,17 @@ template <typename T>
 constexpr bool difference_overflows(T value, T product) noexcept {
   if ((value < T{0} && product > T{0}) || (value > T{0} && product < T{0})) {
     // Opposite signs add magnitudes. At half scale that sum is always finite.
-    return inverse_magnitude(value) * T{0.5} + inverse_magnitude(product) * T{0.5}
-        > std::numeric_limits<T>::max() * T{0.5};
+    return inverse_magnitude(value) * T{0.5} +
+               inverse_magnitude(product) * T{0.5} >
+           std::numeric_limits<T>::max() * T{0.5};
   }
   return false;
 }
 
 template <bool Scaled, int N, c_FloatingPoint T, Qualifier Q>
-constexpr std::expected<Mat<N, N, T, Q>, InverseError>
-inverse_attempt(const Mat<N, N, T, Q>& matrix,
-                const std::array<T, static_cast<std::size_t>(N)>& column_scales) noexcept {
+constexpr std::expected<Mat<N, N, T, Q>, InverseError> inverse_attempt(
+    const Mat<N, N, T, Q> &matrix,
+    const std::array<T, static_cast<std::size_t>(N)> &column_scales) noexcept {
   constexpr std::size_t size = static_cast<std::size_t>(N);
   constexpr T limit = std::numeric_limits<T>::max();
   std::array<std::array<T, 2 * size>, size> augmented{};
@@ -104,14 +99,16 @@ inverse_attempt(const Mat<N, N, T, Q>& matrix,
 
     const T pivot = augmented[column][column];
     for (std::size_t entry = column + 1; entry < 2 * size; ++entry) {
-      T& value = augmented[column][entry];
+      T &value = augmented[column][entry];
       if consteval {
-        if (pivot_magnitude < T{1} && inverse_magnitude(value) > limit * pivot_magnitude) {
+        if (pivot_magnitude < T{1} &&
+            inverse_magnitude(value) > limit * pivot_magnitude) {
           return std::unexpected(InverseError::out_of_range);
         }
       }
       const T divided = value / pivot;
-      if (!inverse_finite(divided) || (divided == T{0} && value != T{0})) [[unlikely]] {
+      if (!inverse_finite(divided) || (divided == T{0} && value != T{0}))
+          [[unlikely]] {
         return std::unexpected(InverseError::out_of_range);
       }
       value = divided;
@@ -138,7 +135,7 @@ inverse_attempt(const Mat<N, N, T, Q>& matrix,
         if (product == T{0} && coefficient != T{0}) [[unlikely]] {
           return std::unexpected(InverseError::out_of_range);
         }
-        T& value = augmented[row][entry];
+        T &value = augmented[row][entry];
         if consteval {
           if (difference_overflows(value, product)) {
             return std::unexpected(InverseError::out_of_range);
@@ -182,7 +179,7 @@ export namespace m3 {
 
 template <int N, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]] constexpr std::expected<Mat<N, N, T, Q>, InverseError>
-try_inverse(const Mat<N, N, T, Q>& matrix) noexcept {
+try_inverse(const Mat<N, N, T, Q> &matrix) noexcept {
   auto result = detail::inverse_attempt<false>(matrix, {});
   if (result || result.error() != InverseError::out_of_range) [[likely]] {
     return result;
@@ -202,7 +199,8 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept {
       largest /= T{2};
       scale /= T{2};
     }
-    while (largest > T{0} && largest < T{1} && scale <= std::numeric_limits<T>::max() / T{2}) {
+    while (largest > T{0} && largest < T{1} &&
+           scale <= std::numeric_limits<T>::max() / T{2}) {
       largest *= T{2};
       scale *= T{2};
     }
@@ -217,7 +215,7 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept {
 
 template <int N, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding an inverse is likely a bug")]]
-constexpr Mat<N, N, T, Q> inverse(const Mat<N, N, T, Q>& matrix) noexcept {
+constexpr Mat<N, N, T, Q> inverse(const Mat<N, N, T, Q> &matrix) noexcept {
   if (auto result = try_inverse(matrix)) {
     return *result;
   }

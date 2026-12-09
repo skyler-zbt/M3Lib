@@ -88,3 +88,27 @@ The Release three-library benchmark ran all 44 cases twice on the same Windows x
 The Vec4 division kernels for M3 and GLM generated the same vector loads, packed division and store. Against the previous three-library capture with matching repetition counts, M3 went from 2.166 to 0.593 ns per Vec4 division and from 8.995 to 2.347 ns per Mat4 component division. The inverse timed complete inversion of diagonally dominant inputs. All three Mat4 representations measured 64 bytes with 4-byte alignment. Each inverse run with 512 repetitions per sample gave 65.654 ns per Mat4 for the earlier M3 capture and 93.531 ns for the first repaired capture.
 
 An isolated inverse timing compared commit `79577b3` with the repaired source in a single executable. GCC 16.2 used `-O3 -march=x86-64 -mtune=generic -fno-fast-math -ffp-contract=off` on Windows x64 and an i9-13980HX pinned to logical CPU 2. Each of seven alternating trials processed 96 batches of 512 diagonally dominant float matrices per implementation and consumed every result. The median times were 7.62 to 11.95 ns per Mat2, 28.05 to 50.80 ns per Mat3, and 63.91 to 115.75 ns per Mat4. The checksums matched. Removing only the hot-loop product-underflow check in a temporary variant reduced Mat4 time in that variant's paired run. The exact magnitude varied between runs. The repair retains the check because an underflowed term can affect a later elimination step.
+
+### 2026-12-09 · Validate the first quaternion API
+
+Added a public-import [quaternion suite](test_quaternion.cpp) for float and double with all four alignment qualifiers. Hand-calculated cases establish positive rotation and multiplication order. GLM provides an oblique-axis reference, and DirectXMath verifies the reversed call argument order and the row-to-column matrix transpose. The suite also checks homogeneous matrix entries, constexpr algebra, and normalization of finite extremes and subnormals.
+
+On Windows x64, UCRT64 GCC 16.2.0 passed all 19 xmake cases in both Debug and Release. The quaternion target also passed in CLANG64 Clang Debug and MSVC Release. It evaluated 780 runtime checks per configuration. Separate GCC and MSVC applications built from the library alone and agreed on a quarter-turn about +Z through both vector rotation and matrix multiplication.
+
+An isolated Windows copy using mcpp 2026.11.18.1 and GCC 16.2.0 discovered and passed `test_quaternion` in both `dev` and `release` with `mcpp --offline test test_quaternion --profile <profile> --strict --cache local`. Each run completed 780 checks with no failures.
+
+### 2026-12-10 · Add regressions from the baseline review
+
+The [matrix suite](test_matrix.cpp) checks all three forms of scalar multiplication on a diagonal `uint16_t` matrix with entries 65535. The diagonal must become 1 both in constant evaluation and at runtime. The [constructor checks](test_arithmetic.cpp) reject unknown-bound and short arrays and verify that an explicit pointer still copies each element.
+
+The [quaternion suite](test_quaternion.cpp) checks the sign and relative magnitude of rotations by ±2⁻³⁰ radians. It also checks a quarter-turn about (2, 3, −6) against three hand-calculated basis images and verifies the orientation after 128 successive pose updates and normalization. The [inverse suite](test_inverse.cpp) checks a float elimination step whose nonzero product underflows. A successful result must reproduce the representable inverse exactly for this power-of-two input.
+
+Random arithmetic, matrix, inverse and DirectXMath checks report the element type, dimension, qualifier, seed, sample number and operands on failure. Deliberately perturbing one coefficient in an isolated test produced a diagnostic identifying the input and the failing coordinate.
+
+On Windows x64, UCRT64 GCC 16.2 passed all 19 xmake cases and 379,590 checks in both Debug and Release. The matrix suite passed Clang 23.1.5 signed-overflow sanitization. With mcpp 2026.11.18.1 and MSVC 19.51, all ten Release test programs passed 378,614 checks. The MSVC run skipped cases that need a wider `long double`.
+
+### 2026-12-10 · Prefer module imports in test cases
+
+Future test cases should use module imports wherever practical, including `import m3;` for the public API under test. For header-only reference libraries such as GLM and DirectXMath, provide test-only adapter modules that include the vendor headers, configure the scalar backend, and export the reference operations the cases need. Tests can then import these adapters without managing vendor macros or header order. Keep the adapters in the test build so a library-only build still works without either reference checkout.
+
+Use the [quaternion suite](test_quaternion.cpp) as a first migration check. It currently includes both reference libraries and the GLM quaternion header directly or through wrappers. After migration, build and run it through xmake and mcpp using imports in the test source. Verify that both scalar backends still run and that the checks for rotation direction and composition order still pass. See the related [formatting follow-up](../docs/DEV_HISTORY.md#2026-12-10--follow-up-on-formatting-around-c-module-imports).

@@ -62,7 +62,19 @@ From the repository root, build the library with mcpp 2026.10.31.3 or later. [mc
 mcpp build
 ```
 
-To use an existing GCC installation, pass `--toolchain path:<gcc-install-dir>` and make Ninja available on `PATH`.
+The default selects `gcc@16.1.0`. An offline build needs that toolchain in mcpp's cache. To use an existing GCC installation, pass `--toolchain path:<gcc-install-dir>` and make Ninja available on `PATH`.
+
+On Windows, mcpp 2026.11.18.1 with system MSVC compiles Release sources with `/utf-8 /DNDEBUG`. Its default `std.ifc` build omits both options, which triggers warning C5050 on import. Run this from PowerShell 7 to apply the same options to the standard module and project sources for this Release build:
+
+```powershell
+pwsh -NoProfile -Command {
+    $env:CL += ' /utf-8 /DNDEBUG'
+    mcpp build --toolchain msvc@system --release
+    exit $LASTEXITCODE
+}
+```
+
+For a Release binary package, use `mcpp pack M3Lib --toolchain msvc@system --release` inside the same block. Consumers using this mcpp/MSVC combination can build their Release applications in the same environment.
 
 ## Quick example
 

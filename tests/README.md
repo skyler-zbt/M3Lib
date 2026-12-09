@@ -67,6 +67,8 @@ mcpp test --profile release --strict
 ./tests/run_mcpp_guards.ps1 -Profile release
 ```
 
+The [reference-header dependency](reference_headers/mcpp.toml) supplies the local GLM and DirectXMath include directories to `mcpp test` and to the `benchmark` feature. Build both benchmark executables with `mcpp build --features benchmark --release --strict`.
+
 ### Benchmarks
 
 Run the [three-library comparison script](run_threeway_comparison.ps1) with

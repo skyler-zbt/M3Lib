@@ -9,140 +9,134 @@ import m3.vector;
 namespace m3::detail {
 
 struct Pow {
-    template <typename T>
-    constexpr T operator()(T x, T y) const noexcept {
-        return std::pow(x, y);
-    }
+  template <typename T> constexpr T operator()(T x, T y) const noexcept {
+    return std::pow(x, y);
+  }
 };
 
 struct Exp {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return std::exp(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return std::exp(x);
+  }
 };
 
 struct Log {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return std::log(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return std::log(x);
+  }
 };
 
 struct Exp2 {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return std::exp2(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return std::exp2(x);
+  }
 };
 
 struct Log2 {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return std::log2(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return std::log2(x);
+  }
 };
 
 struct Sqrt {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return std::sqrt(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return std::sqrt(x);
+  }
 };
 
 struct InverseSqrt {
-    template <typename T>
-    constexpr T operator()(T x) const noexcept {
-        return static_cast<T>(1) / std::sqrt(x);
-    }
+  template <typename T> constexpr T operator()(T x) const noexcept {
+    return static_cast<T>(1) / std::sqrt(x);
+  }
 };
 
-}
+} // namespace m3::detail
 
 export namespace m3 {
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding a pow result is likely a bug")]]
 constexpr T pow(T x, T y) noexcept {
-    return std::pow(x, y);
+  return std::pow(x, y);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a pow result is likely a bug")]]
-constexpr Vec<L, T, Q> pow(const Vec<L, T, Q>& x, const Vec<L, T, Q>& y) noexcept {
-    return detail::apply_binary<detail::Pow, Vec<L, T, Q>>(x, y);
+constexpr Vec<L, T, Q> pow(const Vec<L, T, Q> &x,
+                           const Vec<L, T, Q> &y) noexcept {
+  return detail::apply_binary<detail::Pow, Vec<L, T, Q>>(x, y);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding an exp result is likely a bug")]]
 constexpr T exp(T x) noexcept {
-    return std::exp(x);
+  return std::exp(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding an exp result is likely a bug")]]
-constexpr Vec<L, T, Q> exp(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::Exp, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> exp(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::Exp, Vec<L, T, Q>>(v);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding a log result is likely a bug")]]
 constexpr T log(T x) noexcept {
-    return std::log(x);
+  return std::log(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a log result is likely a bug")]]
-constexpr Vec<L, T, Q> log(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::Log, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> log(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::Log, Vec<L, T, Q>>(v);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding an exp2 result is likely a bug")]]
 constexpr T exp2(T x) noexcept {
-    return std::exp2(x);
+  return std::exp2(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding an exp2 result is likely a bug")]]
-constexpr Vec<L, T, Q> exp2(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::Exp2, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> exp2(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::Exp2, Vec<L, T, Q>>(v);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding a log2 result is likely a bug")]]
 constexpr T log2(T x) noexcept {
-    return std::log2(x);
+  return std::log2(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a log2 result is likely a bug")]]
-constexpr Vec<L, T, Q> log2(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::Log2, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> log2(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::Log2, Vec<L, T, Q>>(v);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding a sqrt result is likely a bug")]]
 constexpr T sqrt(T x) noexcept {
-    return std::sqrt(x);
+  return std::sqrt(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a sqrt result is likely a bug")]]
-constexpr Vec<L, T, Q> sqrt(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::Sqrt, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> sqrt(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::Sqrt, Vec<L, T, Q>>(v);
 }
 
 template <c_FloatingPoint T>
 [[nodiscard("pure function: discarding an inversesqrt result is likely a bug")]]
 constexpr T inversesqrt(T x) noexcept {
-    return static_cast<T>(1) / std::sqrt(x);
+  return static_cast<T>(1) / std::sqrt(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding an inversesqrt result is likely a bug")]]
-constexpr Vec<L, T, Q> inversesqrt(const Vec<L, T, Q>& v) noexcept {
-    return detail::apply_unary<detail::InverseSqrt, Vec<L, T, Q>>(v);
+constexpr Vec<L, T, Q> inversesqrt(const Vec<L, T, Q> &v) noexcept {
+  return detail::apply_unary<detail::InverseSqrt, Vec<L, T, Q>>(v);
 }
 
-}
+} // namespace m3

@@ -29,6 +29,14 @@ target("test_matrix")
     add_includedirs("third_party/glm")
     add_tests("matrix")
 
+target("test_quaternion")
+    set_kind("binary")
+    set_default(false)
+    add_deps("M3Lib")
+    add_files("test_quaternion.cpp")
+    add_includedirs("third_party/glm", "third_party/DirectXMath/Inc")
+    add_tests("quaternion")
+
 for _, name in ipairs({"arithmetic", "common_math", "geometry", "transcendental", "division_output", "inverse"}) do
     target("test_" .. name)
         set_kind("binary")

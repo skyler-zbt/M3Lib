@@ -29,17 +29,21 @@ path = "m3/m3.cppm"
 
 [build]
 sources = ["m3/**/*.cppm"]
-include_dirs = ["tests/third_party/glm", "tests/third_party/DirectXMath/Inc"]
-private_include_dirs = ["tests/third_party/glm", "tests/third_party/DirectXMath/Inc"]
 # Contracts are paused pending the final ISO specification.
 # cxxflags = ["-fcontracts", "-fcontract-evaluation-semantic=observe"]
 
 [test]
 discover = ["tests/test_*.cpp"]
 
+[dev-dependencies]
+m3lib-test-headers = { path = "tests/reference_headers" }
+
 [features]
 default = []
 benchmark = { sources = ["tests/support/benchmark_platform.cpp"] }
+
+[feature-deps.benchmark]
+m3lib-test-headers = { path = "tests/reference_headers" }
 
 [toolchain]
 default = "gcc@16.1.0"

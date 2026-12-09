@@ -1,0 +1,10 @@
+[package]
+name = "m3lib-test-headers"
+version = "0.1.0"
+
+[targets.m3lib-test-headers]
+kind = "lib"
+
+[build]
+sources = []
+include_dirs = ["../third_party/glm", "../third_party/DirectXMath/Inc"]
