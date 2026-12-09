@@ -11,12 +11,19 @@ static_assert(!HasInverse<m3::Mat2<int>>);
 static_assert(!HasInverse<m3::Mat3<unsigned>>);
 static_assert(!HasInverse<m3::Mat4<bool>>);
 
+template <typename M>
+concept HasCheckedInverse = requires(const M& matrix) { m3::try_inverse(matrix); };
+static_assert(!HasCheckedInverse<m3::Mat2<int>> && !HasCheckedInverse<m3::Mat4<bool>>);
+
 template <int N, typename T, Q Qualifier>
 void compare(const test::GMat<N, T>& input, std::string_view name) {
     using M = m3::Mat<N, N, T, Qualifier>;
     static_assert(HasInverse<M>);
     static_assert(std::same_as<decltype(m3::inverse(std::declval<const M&>())), M>);
     static_assert(noexcept(m3::inverse(std::declval<const M&>())));
+    static_assert(std::same_as<decltype(m3::try_inverse(std::declval<const M&>())),
+                               std::expected<M, m3::InverseError>>);
+    static_assert(noexcept(m3::try_inverse(std::declval<const M&>())));
     const M matrix = test::as_m3<Qualifier>(input);
     const auto result = m3::inverse(matrix);
     runner.matrix(result, glm::inverse(input), name);
@@ -120,34 +127,95 @@ void qualifier() {
     type<float, Qualifier>(); type<double, Qualifier>(); type<long double, Qualifier>();
 }
 
-int invalid(std::string_view kind) {
-    m3::Mat3<double> input{1.0};
-    if (kind == "singular") {
-        input[1] = input[0];
-    } else if (kind == "zero") {
-        input = m3::Mat3<double>{};
-    } else if (kind == "nan") {
-        input(2, 1) = std::numeric_limits<double>::quiet_NaN();
-    } else if (kind == "infinity") {
-        input(1, 2) = std::numeric_limits<double>::infinity();
-    } else if (kind == "negative-infinity") {
-        input(0, 2) = -std::numeric_limits<double>::infinity();
-    } else if (kind == "overflow") {
-        input(2, 2) = std::numeric_limits<double>::denorm_min();
-    } else {
-        return 2;
+template <int N>
+void failures() {
+    using M = m3::Mat<N, N, double>;
+    const auto check = [](const M& matrix, m3::InverseError expected, std::string_view name) {
+        const auto checked = m3::try_inverse(matrix);
+        runner.truth(!checked && checked.error() == expected, name);
+        const auto ordinary = m3::inverse(matrix);
+        for (int c = 0; c < N; ++c)
+            for (int r = 0; r < N; ++r)
+                runner.truth(std::isnan(ordinary(c, r)), name);
+    };
+    M input{1.0};
+    input[1] = input[0];
+    check(input, m3::InverseError::zero_pivot, "duplicate columns");
+    check(M{}, m3::InverseError::zero_pivot, "zero matrix");
+    for (double invalid : {std::numeric_limits<double>::quiet_NaN(),
+                           std::numeric_limits<double>::infinity(),
+                           -std::numeric_limits<double>::infinity()}) {
+        input = M{1.0};
+        input(1, 0) = invalid;
+        check(input, m3::InverseError::non_finite_input, "non-finite input");
     }
-    const auto result = m3::inverse(input);
-    const volatile double observed = result(0, 0); (void)observed;
-    return 0;
-}
+    input = M{1.0};
+    input(1, 1) = std::numeric_limits<double>::denorm_min();
+    check(input, m3::InverseError::out_of_range, "inverse outside representable range");
 }
 
-int main(int argc, char* argv[]) {
-    if (argc == 3 && std::string_view{argv[1]} == "--invalid")
-        return invalid(argv[2]);
-    if (argc != 1) return 2;
+constexpr bool scaled_fixture(float m, float h) {
+    m3::Mat2<float> a;
+    a(0, 0) = m; a(1, 0) = m;
+    a(0, 1) = m; a(1, 1) = -m;
+    auto checked = m3::try_inverse(a);
+    if (!checked) return false;
+    const auto ordinary = m3::inverse(a);
+    return (*checked)(0, 0) == h && (*checked)(0, 1) == h
+        && (*checked)(1, 0) == h && (*checked)(1, 1) == -h
+        && ordinary(0, 0) == h && ordinary(0, 1) == h
+        && ordinary(1, 0) == h && ordinary(1, 1) == -h;
+}
+
+static_assert(scaled_fixture(0x1p127f, 0x1p-128f));
+static_assert(scaled_fixture(0x1p-128f, 0x1p127f));
+
+constexpr bool mixed_column_scales() {
+    constexpr float large = 0x1p127f, small = 0x1p-100f;
+    m3::Mat2<float> matrix;
+    matrix(0, 0) = large; matrix(1, 0) = small;
+    matrix(0, 1) = large; matrix(1, 1) = 2 * small;
+    // The determinant is large*small. All four inverse entries are exact.
+    const auto result = m3::try_inverse(matrix);
+    return result && (*result)(0, 0) == 2 / large && (*result)(1, 0) == -1 / large
+                  && (*result)(0, 1) == -1 / small && (*result)(1, 1) == 1 / small;
+}
+static_assert(mixed_column_scales());
+
+constexpr bool rounded_product_limit() {
+    constexpr float pivot = 0x1.003adp+0f;
+    constexpr float limit = std::numeric_limits<float>::max();
+    constexpr float coefficients[]{pivot, pivot, limit, 0.0f};
+    const auto result = m3::try_inverse(m3::Mat2<float>{coefficients});
+    return result && (*result)(0, 0) == 0.0f
+        && (*result)(1, 0) == 1.0f / pivot
+        && (*result)(0, 1) == 1.0f / limit
+        && (*result)(1, 1) == -1.0f / limit;
+}
+static_assert(rounded_product_limit());
+
+constexpr bool rounded_difference_limit() {
+    constexpr float negative = -0x1.8p104f;
+    constexpr float positive = 0x1.fffffcp127f;
+    constexpr float coefficients[]{1.0f, 1.0f, negative, positive};
+    const auto result = m3::try_inverse(m3::Mat2<float>{coefficients});
+    const double determinant = static_cast<double>(positive) - static_cast<double>(negative);
+    return result && (*result)(0, 0) == static_cast<float>(positive / determinant)
+        && (*result)(1, 0) == static_cast<float>(-negative / determinant)
+        && (*result)(0, 1) == static_cast<float>(-1.0 / determinant)
+        && (*result)(1, 1) == static_cast<float>(1.0 / determinant);
+}
+static_assert(rounded_difference_limit());
+}
+
+int main() {
     qualifier<Q::aligned_none>(); qualifier<Q::aligned_low>();
     qualifier<Q::aligned_medium>(); qualifier<Q::aligned_high>();
+    failures<2>(); failures<3>(); failures<4>();
+    runner.truth(scaled_fixture(0x1p127f, 0x1p-128f), "inverse of large Hadamard matrix");
+    runner.truth(scaled_fixture(0x1p-128f, 0x1p127f), "inverse of subnormal Hadamard matrix");
+    runner.truth(mixed_column_scales(), "inverse of matrix with unequal column scales");
+    runner.truth(rounded_product_limit(), "inverse near the rounded product limit");
+    runner.truth(rounded_difference_limit(), "inverse near the rounded difference limit");
     return runner.finish("Inverse GLM reference tests");
 }

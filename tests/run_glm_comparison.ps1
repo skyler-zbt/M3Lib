@@ -1,7 +1,7 @@
 param(
-    [int]$Count = 4096,
-    [int]$Samples = 7,
-    [double]$MinSampleMs = 12,
+    [ValidateRange(64, 1048576)][int]$Count = 4096,
+    [ValidateScript({ $_ -ge 3 -and $_ -le 15 -and $_ % 2 -ne 0 })][int]$Samples = 7,
+    [ValidateScript({ [double]::IsFinite($_) -and $_ -ge 1 -and $_ -le 200 })][double]$MinSampleMs = 12,
     [int]$Cpu = 2,
     [string]$Mingw = '',
     [string]$OutputDirectory = 'build/glm-comparison'
@@ -14,6 +14,9 @@ Push-Location -LiteralPath $comparisonRoot
 try {
     if (-not (Test-Path -LiteralPath 'tests/third_party/glm/glm/glm.hpp')) {
         throw 'Local GLM is missing. Run tests/clone_glm.py before the comparison.'
+    }
+    if (-not (Test-Path -LiteralPath 'tests/third_party/DirectXMath/Inc/DirectXMath.h')) {
+        throw 'Local DirectXMath is missing. Run tests/clone_directxmath.py before the regression tests.'
     }
     $comparisonOutput = if ([IO.Path]::IsPathRooted($OutputDirectory)) {
         [IO.Path]::GetFullPath($OutputDirectory)
@@ -33,8 +36,12 @@ try {
     foreach ($comparisonMode in @('debug', 'release')) {
         Write-Output "Running GLM reference tests: $comparisonMode"
         $comparisonConfig = @('f', '-m', $comparisonMode)
-        if ($Mingw) { $comparisonConfig += '--mingw=' + $Mingw }
+        if ($Mingw) { $comparisonConfig += @('--toolchain=mingw', "--mingw=$Mingw") }
         Invoke-ComparisonXmake -Arguments $comparisonConfig -LogName "$comparisonMode-config.log"
+        if ($comparisonMode -eq 'release') {
+            # Prepare module targets for the explicit compilation database export.
+            Invoke-ComparisonXmake -Arguments @('build', '-v', '--all') -LogName 'benchmark-prepare.log'
+        }
         Invoke-ComparisonXmake -Arguments @('test', '-v') -LogName "$comparisonMode-tests.log"
         Get-Content -LiteralPath (Join-Path $comparisonOutput "$comparisonMode-tests.log") |
             Select-String -Pattern 'checks,|tests passed' | ForEach-Object { $_.Line }
@@ -42,6 +49,13 @@ try {
 
     Write-Output 'Building the Release performance comparison'
     Invoke-ComparisonXmake -Arguments @('build', '-v', 'benchmark_glm') -LogName 'benchmark-build.log'
+    Invoke-ComparisonXmake -Arguments @('project', '-k', 'compile_commands', '-t', 'benchmark_glm', $comparisonOutput) -LogName 'compile-commands.log'
+    $comparisonDatabase = Get-Content -Raw -LiteralPath (Join-Path $comparisonOutput 'compile_commands.json') | ConvertFrom-Json
+    $comparisonCommands = @(foreach ($sourceName in @('benchmark_glm.cpp', 'benchmark_platform.cpp')) {
+        $entries = @($comparisonDatabase | Where-Object { [IO.Path]::GetFileName($_.file) -eq $sourceName })
+        if ($entries.Count -eq 0) { throw "Compilation database has no entry for $sourceName" }
+        $entries
+    })
     $comparisonTargetJson = (& xmake show -t benchmark_glm --format=json) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot resolve benchmark_glm executable' }
     $comparisonTarget = ($comparisonTargetJson | ConvertFrom-Json).targetfile
@@ -66,11 +80,6 @@ try {
 
     $comparisonRows = @(Import-Csv -LiteralPath $comparisonCsv)
     if ($comparisonRows.Count -eq 0) { throw 'No performance rows were produced' }
-    $comparisonCommands = @()
-    if (Test-Path -LiteralPath 'compile_commands.json') {
-        $comparisonCommands = @(Get-Content -Raw -LiteralPath 'compile_commands.json' | ConvertFrom-Json |
-            Where-Object { $_.file -match 'benchmark_glm\.cpp$|benchmark_platform\.cpp$' })
-    }
     $comparisonCpuName = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
     if ($IsWindows) {
         $comparisonCpuName = (Get-ItemProperty -LiteralPath `
@@ -82,8 +91,8 @@ try {
     }
     $comparisonSourceFiles = @(Get-ChildItem -LiteralPath 'm3' -Recurse -Filter '*.cppm') +
         @(Get-ChildItem -LiteralPath 'tests' -Filter '*.cpp') +
-        @(Get-Item -LiteralPath 'tests/support/benchmark_platform.cpp', 'tests/support/glm_reference.hpp',
-            'tests/run_glm_comparison.ps1', 'tests/xmake.lua')
+        @(Get-ChildItem -LiteralPath 'tests/support' -File) +
+        @(Get-Item -LiteralPath 'tests/run_glm_comparison.ps1', 'tests/xmake.lua', 'xmake.lua', 'm3/xmake.lua', 'mcpp.toml')
     $comparisonSourceHashes = @($comparisonSourceFiles |
         ForEach-Object { [pscustomobject]@{
             path = [IO.Path]::GetRelativePath($comparisonRoot, $_.FullName)
@@ -98,6 +107,9 @@ try {
         glm_git_head = (& git -C tests/third_party/glm rev-parse HEAD).Trim()
         glm_origin = (& git -C tests/third_party/glm remote get-url origin).Trim()
         glm_worktree_status = @(& git -C tests/third_party/glm status --short)
+        directxmath_git_head = (& git -C tests/third_party/DirectXMath rev-parse HEAD).Trim()
+        directxmath_origin = (& git -C tests/third_party/DirectXMath remote get-url origin).Trim()
+        directxmath_worktree_status = @(& git -C tests/third_party/DirectXMath status --short)
         benchmark_environment = @(Get-Content -LiteralPath $comparisonEnvironment)
         compile_commands = $comparisonCommands
         source_sha256 = $comparisonSourceHashes
@@ -124,11 +136,11 @@ try {
             [double]$comparisonRow.m3_over_glm))
     }
     $comparisonSummary.Add('')
-    $comparisonSummary.Add('M3 retains its zero-divisor and other checks. component_divide is compared with GLM column-vector division, not GLM inverse-based matrix division. component_multiply is compared with glm::matrixCompMult.')
+    $comparisonSummary.Add('Floating-point component_divide is compared with GLM column-vector division. The reference for component_multiply is glm::matrixCompMult.')
     $comparisonSummary.Add('')
     $comparisonSummary.Add('Inverse cases use strictly diagonally dominant matrices and time inverse() itself. The multiply_precomputed_inverse_right/left cases time multiplication only: inverses are generated once with GLM before timing and shared bit-identically with M3. They do not measure an inverse-plus-multiply operation.')
     $comparisonSummary.Add('')
-    $comparisonSummary.Add('Packed float defaults are used for both libraries. No forced GLM intrinsics, native-architecture flags, or fast-math are added. Results are local microbenchmarks, not application-level speed measurements.')
+    $comparisonSummary.Add('Packed float defaults are used for both libraries. GLM_FORCE_PURE selects the scalar GLM backend; compiler auto-vectorization remains enabled. No native-architecture flags or fast-math are added. Results are local microbenchmarks, not application-level speed measurements.')
     $comparisonSummary | Set-Content -LiteralPath (Join-Path $comparisonOutput 'summary.md') -Encoding utf8
     Write-Output "Completed $($comparisonRows.Count) performance cases. Results: $comparisonOutput"
 } finally {

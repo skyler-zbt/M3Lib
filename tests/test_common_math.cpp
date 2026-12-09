@@ -4,6 +4,13 @@ namespace {
 using test::Q;
 test::Runner runner;
 
+constexpr auto wide_max = std::numeric_limits<std::int64_t>::max();
+static_assert(m3::mix(wide_max, wide_max, std::int64_t{3}) == wide_max);
+constexpr auto mixed = m3::lerp(m3::Vec<2, short>{2, -2}, m3::Vec<2, short>{5, 1}, short{2});
+static_assert(mixed[0] == 8 && mixed[1] == 4);
+static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
+static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
+
 template <int L, typename T, Q Qualifier>
 void floating() {
     using G = test::GVec<L, T>;
@@ -109,7 +116,7 @@ void floating() {
         runner.check(constant_wide, glm::smoothstep(-wide, wide, 0.0L), "constant input wide smoothstep GLM");
         runner.check(constant_remainder, glm::mod(wide, 0.25L), "constant input wide mod GLM");
     } else if constexpr (L == 1 && Qualifier == Q::aligned_none) {
-        std::cout << "SKIP wide common functions: long double exponent range is insufficient\n";
+        std::println("SKIP wide common functions: long double exponent range is insufficient");
     }
 }
 
@@ -153,7 +160,31 @@ void qualifier() {
 }
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2) {
+        constexpr auto minimum = std::numeric_limits<int>::lowest();
+        const std::string_view mode = argv[1];
+        if (mode == "--scalar-clamp-reversed") {
+            return test::expect_abort([] { static_cast<void>(m3::clamp(0, 1, -1)); });
+        }
+        if (mode == "--vector-clamp-reversed") {
+            return test::expect_abort([] { static_cast<void>(m3::clamp(m3::ivec2{0, 0}, 1, -1)); });
+        }
+        if (mode == "--scalar-abs-min") {
+            return test::expect_abort([=] { static_cast<void>(m3::abs(minimum)); });
+        }
+        if (mode == "--vector-abs-min") {
+            return test::expect_abort([=] { static_cast<void>(m3::abs(m3::ivec2{1, minimum})); });
+        }
+    }
+    if (argc != 1) return 2;
+
+    // At float precision 3 * floor(2^25 / 3) rounds back to 2^25.
+    volatile float input = 0x1p25f;
+    const float value = input;
+    runner.truth(m3::mod(value, 3.0f) == 0.0f, "large float mod follows component precision");
+    const auto residues = m3::mod(m3::Vec<2, float>{value, 5.0f}, 3.0f);
+    runner.truth(residues[0] == 0.0f && residues[1] == 2.0f, "large float mod vector lanes");
     qualifier<Q::aligned_none>(); qualifier<Q::aligned_low>();
     qualifier<Q::aligned_medium>(); qualifier<Q::aligned_high>();
     return runner.finish("Common math GLM reference");

@@ -8,7 +8,7 @@ import m3.vector;
 
 export namespace m3 {
 
-template <detail::FloatingPoint T, detail::Qualifier Q>
+template <c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a transformed point is likely a bug")]]
 constexpr Vec<3, T, Q> transform_point(const Mat<4, 4, T, Q>& m, const Vec<3, T, Q>& p) noexcept {
     Vec<4, T, Q> homogeneous{p.x(), p.y(), p.z(), static_cast<T>(1)};
@@ -20,7 +20,7 @@ constexpr Vec<3, T, Q> transform_point(const Mat<4, 4, T, Q>& m, const Vec<3, T,
     return Vec<3, T, Q>{result.x() / result.w(), result.y() / result.w(), result.z() / result.w()};
 }
 
-template <detail::FloatingPoint T, detail::Qualifier Q>
+template <c_FloatingPoint T, Qualifier Q>
 [[nodiscard("pure function: discarding a transformed direction is likely a bug")]]
 constexpr Vec<3, T, Q> transform_direction(const Mat<4, 4, T, Q>& m,
                                            const Vec<3, T, Q>& d) noexcept {

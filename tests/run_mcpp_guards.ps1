@@ -4,9 +4,6 @@ param(
     [string]$Mcpp = 'mcpp',
     [string]$Profile = 'dev',
     [string]$OutputDirectory = 'build/mcpp-validation/guards',
-    # This project's Windows UCRT abort probe returns STATUS_STACK_BUFFER_OVERRUN.
-    # A different CRT/runner may require an explicit -AbortExitCode (e.g. 3/134).
-    [int]$AbortExitCode = $(if ($IsWindows) { -1073740791 } else { 134 }),
     [ValidateRange(1, 3600)][int]$GuardTimeoutSeconds = 30,
     [ValidateRange(1, 7200)][int]$LaunchTimeoutSeconds = 300
 )
@@ -123,7 +120,8 @@ if ('test-launch' -notin $guardProtocol.features -or $guardProtocol.kinds.'mcpp.
 }
 
 $guardLaunches = @{}
-foreach ($guardTest in @('test_arithmetic', 'test_division_output', 'test_inverse')) {
+$guardTests = @('test_arithmetic', 'test_common_math', 'test_division_output')
+foreach ($guardTest in $guardTests) {
     # --print-launch may build. Run the normal mcpp test command first when a
     # separate build/test validation log is required.
     $guardLaunchResult = Invoke-GuardProcess `
@@ -141,14 +139,12 @@ foreach ($guardTest in @('test_arithmetic', 'test_division_output', 'test_invers
 }
 
 $guardCases = [Collections.Generic.List[object]]::new()
-foreach ($guardName in @('matrix-divide-zero', 'matrix-scalar-divide-zero', 'matrix-negate-min')) {
+$guardCases.Add([pscustomobject]@{
+    name = 'arithmetic-matrix-negate-min'; test = 'test_arithmetic'; arguments = @('--matrix-negate-min')
+})
+foreach ($guardName in @('scalar-clamp-reversed', 'vector-clamp-reversed', 'scalar-abs-min', 'vector-abs-min')) {
     $guardCases.Add([pscustomobject]@{
-        name = "arithmetic-$guardName"; test = 'test_arithmetic'; arguments = @("--$guardName")
-    })
-}
-foreach ($guardName in @('singular', 'zero', 'nan', 'infinity', 'negative-infinity', 'overflow')) {
-    $guardCases.Add([pscustomobject]@{
-        name = "inverse-invalid-$guardName"; test = 'test_inverse'; arguments = @('--invalid', $guardName)
+        name = "common-$guardName"; test = 'test_common_math'; arguments = @("--$guardName")
     })
 }
 foreach ($guardName in @('vector-bounds', 'matrix-column-bounds', 'matrix-row-bounds', 'vector-negate-min')) {
@@ -156,25 +152,6 @@ foreach ($guardName in @('vector-bounds', 'matrix-column-bounds', 'matrix-row-bo
         name = "division-policy-$guardName"; test = 'test_division_output'; arguments = @('--policy', $guardName)
     })
 }
-for ($guardDimension = 1; $guardDimension -le 4; ++$guardDimension) {
-    for ($guardLane = 0; $guardLane -lt $guardDimension; ++$guardLane) {
-        $guardKind = if ($guardLane % 2 -eq 0) { 'vv' } else { 'vv-assign' }
-        $guardCases.Add([pscustomobject]@{
-            name = "division-zero-$guardDimension-$guardLane"; test = 'test_division_output'
-            arguments = @('--zero', $guardKind, "$guardDimension", "$guardLane", "$($guardLane % 2)")
-        })
-    }
-}
-foreach ($guardFixture in @(
-    @('vs', '3', '0', '1'), @('vs-assign', '4', '0', '0'),
-    @('mm', '3', '8', '1'), @('ms-assign', '2', '0', '0'), @('into', '3', '2', '1')
-)) {
-    $guardCases.Add([pscustomobject]@{
-        name = "division-zero-$($guardFixture[0])"; test = 'test_division_output'
-        arguments = @('--zero') + $guardFixture
-    })
-}
-if ($guardCases.Count -ne 28) { throw "Expected 28 guard cases, found $($guardCases.Count)." }
 
 $guardResults = [Collections.Generic.List[object]]::new()
 $guardControls = [Collections.Generic.List[object]]::new()
@@ -201,9 +178,9 @@ function Invoke-GuardCase {
     }
 }
 
-foreach ($guardTest in @('test_arithmetic', 'test_division_output', 'test_inverse')) {
+foreach ($guardTest in $guardTests) {
     # Each fixture rejects unknown arguments with status 2. This establishes
-    # successful process startup and argument routing before checking abort.
+    # successful process startup and argument routing before checking SIGABRT.
     $guardControl = Invoke-GuardCase -Name "$guardTest-invalid-argument-control" `
         -Test $guardTest -Arguments @('--mcpp-guard-invalid-argument') -ExpectedExitCode 2
     $guardControls.Add($guardControl)
@@ -211,17 +188,16 @@ foreach ($guardTest in @('test_arithmetic', 'test_division_output', 'test_invers
 if (@($guardControls | Where-Object { -not $_.passed }).Count -eq 0) {
     foreach ($guardCase in $guardCases) {
         $guardResult = Invoke-GuardCase -Name $guardCase.name -Test $guardCase.test `
-            -Arguments $guardCase.arguments -ExpectedExitCode $AbortExitCode
+            -Arguments $guardCase.arguments -ExpectedExitCode 0
         $guardResults.Add($guardResult)
-        Write-Output "$(if ($guardResult.passed) { 'PASS' } else { 'FAIL' }) $($guardResult.name): exit $($guardResult.exitCode), expected $AbortExitCode"
+        Write-Output "$(if ($guardResult.passed) { 'PASS' } else { 'FAIL' }) $($guardResult.name): exit $($guardResult.exitCode), expected 0"
     }
 }
 $guardSummary = [pscustomobject]@{
     profile = $Profile
     mcpp = $guardMcpp
     mcppVersion = $guardProtocol.mcpp.version
-    expectedAbortExitCode = $AbortExitCode
-    expectedGuardCount = 28
+    expectedGuardCount = $guardCases.Count
     runGuardCount = $guardResults.Count
     passedGuardCount = @($guardResults | Where-Object passed).Count
     failedGuardCount = @($guardResults | Where-Object { -not $_.passed }).Count
@@ -230,7 +206,7 @@ $guardSummary = [pscustomobject]@{
 }
 $guardSummary | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $guardOutput 'summary.json') -Encoding utf8
 if (@($guardControls | Where-Object { -not $_.passed }).Count -ne 0 -or `
-    $guardSummary.runGuardCount -ne 28 -or $guardSummary.failedGuardCount -ne 0) {
+    $guardSummary.runGuardCount -ne $guardCases.Count -or $guardSummary.failedGuardCount -ne 0) {
     throw "Guard verification failed; inspect $guardOutput\summary.json"
 }
-Write-Output "Guard verification: 28 passed; 0 failed ($Profile). Logs: $guardOutput"
+Write-Output "Guard verification: $($guardSummary.passedGuardCount) passed ($Profile). Logs: $guardOutput"

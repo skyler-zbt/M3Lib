@@ -1,44 +1,71 @@
 # M3Lib API guide
 
-The matrix and vector operations on this page are available through `import m3;`. See the [project README](../README.md) for build instructions and a complete program.
+Use `import m3;` for the vector, matrix, math and error types below. The [README](../README.md) also shows how an external xmake target imports and links the library.
 
-## Matrix products and component-wise operations
+## Types, access and lifetime
 
-`Mat<C, R, T, Q>` takes the column count first and the row count second. The current public matrix types are 2×2, 3×3, and 4×4 square matrices. `m[c]` returns column `c`, and `m(c, r)` accesses column `c`, row `r`.
+`Vec<L,T,Q>` supports one to four components. `Mat<C,R,T,Q>` supports square matrices of order two to four. Both own writable, cv-unqualified arithmetic elements. Use `const Vec<3,float>` for a read-only object. The public alignment enum is `m3::Qualifier`. Custom concepts use the `c_` prefix, for example `m3::c_VectorLike<V>` and `m3::c_MatrixLike<M>`.
 
-For two matrices of the same type, `a * b` is the linear algebra product and `a *= b` assigns that product to `a`. `m * v` treats `v` as a column vector, and `v * m` treats it as a row vector. In both expressions, the vector's dimension, element type, and alignment qualifier match the matrix.
+Replace `m3::detail::Qualifier` with `m3::Qualifier` and `m3::detail::VectorLike` with `m3::c_VectorLike` in downstream source. Rebuild dependent modules after migration.
 
-Use `m3::component_multiply(a, b)` and `m3::component_divide(a, b)` for element-by-element arithmetic on matrices of the same type. `component_divide` checks every denominator and terminates the process if any is zero, including floating-point positive and negative zero. Matrix `/` and `/=` take a scalar of the matrix's element type as the right operand and terminate on a zero divisor.
+On an lvalue vector, `v.x()`, `v.r()`, `v.s()` and `v[0]` refer to the same scalar. Changing one changes every alias. Reading a named component or index on a temporary yields a value. Structured bindings follow the tuple protocol. In particular, a reference returned by an explicit `get<I>(std::move(v))` is valid only while `v` lives. Formatting a vector with `{}` uses the default scalar format, for example `[1, 2, 3]`.
 
-| Former matrix expression | Equivalent component-wise expression |
+C arrays and fixed-extent spans must contain at least the number of scalars required by the constructor. Any trailing elements are ignored. The raw pointer constructor requires a non-null pointer into a single scalar array with enough remaining elements. A pointer carries no length.
+
+## Matrix products and storage
+
+`m[c]` is column `c`; `m(c,r)` is its row `r` entry. An lvalue matrix returns an actual column reference. A temporary matrix returns its column or element by value. For example, `m[1] = m[0]` copies the first column into the second.
+
+`a*b` and `a*=b` compute a linear algebra product. `m*v` multiplies a column vector, and `v*m` multiplies a row vector. Thus `(A*B)*v` applies B first. Use `component_multiply(a,b)` for entrywise multiplication.
+
+Each column owns its own scalar array and can have tail padding. For a borrowed range of exactly R scalars use `matrix.column_span(c)`. Replace old `matrix.value_ptr()` calls that read the whole matrix with a packed copy. Keep the returned array alive for as long as the receiving API needs it.
+
+```cpp
+const auto packed = matrix.to_column_major_array();
+// packed[c * matrix.rows + r] == matrix(c, r)
+consume(packed.data(), packed.size());
+```
+
+This export packs coefficients for every qualifier. Shader buffer layouts with a specified matrix stride, array stride or field offset require packing to that declared layout. A vector's `value_ptr()` borrows its L contiguous scalars. Vector pointers and matrix column spans require a live lvalue owner.
+
+## Division and write-back
+
+Floating vector `/`, `/=`, and `divide_into` perform scalar floating division on each component. `matrix / scalar` and `component_divide(a,b)` follow the same rule. Under IEEE arithmetic with masked exceptions and fast-math disabled, dividing `(6,1,1,0)` by `(2,+0,-0,+0)` produces `(3,+inf,-inf,NaN)`. These exceptional runtime inputs need not be valid C++ constant expressions.
+
+Integer division uses named operations returning `std::expected`. Both operands use the same component type, and `bool` is excluded. Division truncates toward zero. The first failing component has reason `DivideReason::zero_divisor` or `DivideReason::quotient_out_of_range` (signed minimum divided by −1, including narrow types). `DivideError::component` is the vector index or the matrix's zero-based `c*R+r` index.
+
+| Previous integer call | Replacement |
 | --- | --- |
-| `a / b` | `m3::component_divide(a, b)` |
-| `a /= b` | `a = m3::component_divide(a, b)` |
-
-See the [matrix development history](../m3/matrix/DEV_HISTORY.md) for the API change and its rationale.
-
-## Explicit matrix inverse
-
-`m3::inverse(b)` is `constexpr noexcept` and returns a matrix with the same size, floating-point element type, and alignment qualifier as `b`. Pass a finite, invertible 2×2, 3×3, or 4×4 matrix whose inverse is representable in its element type. The current implementation terminates the process if it detects a non-finite input or intermediate value, or a zero pivot. Near-singular matrices can produce inaccurate results.
-
-Choose the multiplication order explicitly. Given matrices `a` and `b` of the same type, with `b` suitable for inversion, these expressions apply the inverse on opposite sides of `a`.
+| `v / w`, `v / scalar`, `m / scalar` | `try_divide(v,w)`, `try_divide(v,scalar)`, `try_divide(m,scalar)` |
+| `v /= w`, `divide_into(out,v,w)` | `try_divide_into(v,v,w)`, `try_divide_into(out,v,w)` |
+| `v /= scalar`, `m /= scalar` | Compute `try_divide` and assign its value on success |
+| `component_divide(a,b)` on integer matrices | `try_component_divide(a,b)` |
 
 ```cpp
-const auto inv_b = m3::inverse(b);
-const auto right = a * inv_b;
-const auto left = inv_b * a;
+if (auto quotient = m3::try_divide(matrix, divisor)) {
+    matrix = *quotient;
+} else {
+    report(quotient.error().component, quotient.error().reason);
+}
 ```
 
-See the [math development history](../m3/math/DEV_HISTORY.md) for implementation details and [test documentation](../tests/README.md) for how numerical behavior is checked.
+`add_into(out,a,b)`, `subtract_into`, `multiply_into` and floating `divide_into` return `out` by reference. Either input may alias the output. Integer `try_divide_into` returns `std::expected<void, DivideError>` and leaves the entire destination untouched on failure, including when it aliases either input.
 
-## Vector output operations
+## Matrix inverse
 
-`m3::add_into(out, a, b)`, `m3::subtract_into(out, a, b)`, `m3::multiply_into(out, a, b)`, and `m3::divide_into(out, a, b)` operate component by component on three vectors of the same type. They write to `out` and return it by reference. The same vector object can be passed as `out` and either input. `divide_into` checks all denominators before writing and terminates the process on a zero denominator, including either sign of floating-point zero.
+`inverse(b)` returns a floating matrix of the same type and qualifier. On detected failure every entry is a quiet NaN. Choose `try_inverse(b)` when the caller must decide whether to continue. It returns `std::expected<Mat, InverseError>`. Both entry points are `constexpr noexcept`.
 
-```cpp
-m3::vec3 a{1.0f, 2.0f, 3.0f};
-const m3::vec3 b{4.0f, 5.0f, 6.0f};
-auto& out = m3::add_into(a, a, b); // out refers to a, which now contains {5, 7, 9}.
-```
+| Error | Meaning |
+| --- | --- |
+| `non_finite_input` | An input coefficient is NaN or infinite. |
+| `zero_pivot` | Partial pivoting found a zero pivot in the working arithmetic. |
+| `out_of_range` | An intermediate or result exceeded the usable numerical range. The solver retries detected range failures with power-of-two column scaling where possible. |
 
-See the [vector development history](../m3/vector/DEV_HISTORY.md) for the implementation and performance rationale.
+A range error can occur for a mathematically invertible matrix. Near-singular matrices can yield inaccurate finite answers. For a residual check use both `b * inv_b` and `inv_b * b`. The range checks assume masked floating-point exceptions, gradual underflow and disabled fast-math. When applying an inverse, choose the order explicitly, for example `a * inv_b` or `inv_b * a`.
+
+## Numerical domains
+
+- Integer `dot` keeps its component result type. For signed elements the exact final dot product must fit that type. Intermediate products and sums may exceed it and cancel. The same final-component condition applies to signed matrix products and cross products. Ordinary signed component addition and subtraction require representable results. Signed `abs` and unary negation require an input above the signed minimum and terminate if this precondition fails.
+- Scalar and vector `clamp` terminate when the lower bound exceeds the upper bound. `smoothstep` requires `edge0 < edge1`. `normalize` maps a zero vector to zero. `refract` returns zero on total internal reflection.
+- Floating `mod` follows the input-precision formula `x - y * floor(x / y)` with a range-reduction fallback for overflow. At binary32 precision, `mod(33554432.0f,3.0f)` yields zero although the exact integer remainder is two.
+- `transform_point` divides the transformed xyz by homogeneous w when w is nonzero. When w is zero, it returns the undivided xyz. Callers that need to distinguish a point at infinity can multiply a four-component homogeneous vector and inspect w.

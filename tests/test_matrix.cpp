@@ -10,26 +10,33 @@ concept MatrixDivision = requires(const M& a, const M& b) { a / b; };
 template <typename M>
 concept MatrixDivisionAssignment = requires(M& a, const M& b) { a /= b; };
 
-template <typename M>
-concept ScalarDivision = requires(M& a, typename M::value_type scalar) {
-    { a / scalar } -> std::same_as<M>;
-    { a /= scalar } -> std::same_as<M&>;
-};
-
 template <typename T, Q Qualifier>
 constexpr bool matrix_api() {
     using M = m3::Mat3<T, Qualifier>;
+    using Result = std::expected<M, m3::DivideError>;
     static_assert(!MatrixDivision<M>);
     static_assert(!MatrixDivisionAssignment<M>);
-    static_assert(ScalarDivision<M>);
-    static_assert(std::same_as<decltype(m3::component_multiply(std::declval<const M&>(),
-                                                             std::declval<const M&>())), M>);
-    static_assert(std::same_as<decltype(m3::component_divide(std::declval<const M&>(),
-                                                           std::declval<const M&>())), M>);
-    static_assert(noexcept(m3::component_multiply(std::declval<const M&>(),
-                                                 std::declval<const M&>())));
-    static_assert(noexcept(m3::component_divide(std::declval<const M&>(),
-                                               std::declval<const M&>())));
+    static_assert(requires(const M& a) { { m3::component_multiply(a, a) } noexcept -> std::same_as<M>; });
+    if constexpr (std::floating_point<T>) {
+        static_assert(requires(M& a, T s) {
+            { a / s } noexcept -> std::same_as<M>;
+            { a /= s } noexcept -> std::same_as<M&>;
+            { m3::component_divide(a, a) } noexcept -> std::same_as<M>;
+        });
+    } else {
+        static_assert(!requires(M& a, T s) { a / s; });
+        static_assert(!requires(M& a, T s) { a /= s; });
+        static_assert(!requires(const M& a) { m3::component_divide(a, a); });
+    }
+    if constexpr (std::integral<T> && !std::same_as<T, bool>) {
+        static_assert(requires(const M& a, T s) {
+            { m3::try_divide(a, s) } noexcept -> std::same_as<Result>;
+            { m3::try_component_divide(a, a) } noexcept -> std::same_as<Result>;
+        });
+    } else {
+        static_assert(!requires(const M& a, T s) { m3::try_divide(a, s); });
+        static_assert(!requires(const M& a) { m3::try_component_divide(a, a); });
+    }
     return true;
 }
 
@@ -39,6 +46,26 @@ constexpr m3::Mat2<int> constant_product() {
     b(0, 0) = 5; b(1, 0) = 6; b(0, 1) = 7; b(1, 1) = 8;
     return a * b;
 }
+
+template <typename T>
+constexpr bool cancelling_products() {
+    const T large = std::numeric_limits<T>::max();
+    const m3::Vec<3, T> row{large, T{2}, large};
+    const m3::Vec<3, T> column{T{2}, T{1}, T{-2}};
+    m3::Mat3<T> a, b;
+    for (int k = 0; k < 3; ++k) a(k, 0) = row[k];
+    b[0] = column;
+    // The exact sum 2 * large + 2 - 2 * large is representable.
+    const m3::Vec<3, T> expected{T{2}, T{0}, T{0}};
+    m3::Mat3<T> product;
+    product[0] = expected;
+    return a * column == expected && row * b == expected && a * b == product
+        && (a *= b) == product;
+}
+
+static_assert(cancelling_products<int>());
+static_assert(cancelling_products<long long>());
+static_assert(matrix_api<bool, Q::aligned_none>());
 
 constexpr auto constant_components() {
     m3::Mat2<double> a, b;

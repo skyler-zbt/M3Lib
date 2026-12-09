@@ -8,6 +8,7 @@ This record covers project-wide changes to structure, builds, and validation. Th
 | --- | --- |
 | [Vector](../m3/vector/DEV_HISTORY.md) | Vector types, storage layout, indexing, and direct output |
 | [Matrix](../m3/matrix/DEV_HISTORY.md) | Matrix storage, indexing, products, and component-wise operations |
+| [Quaternion](../m3/quaternion/DEV_HISTORY.md) | Rotation design and implementation schedule |
 | [Math](../m3/math/DEV_HISTORY.md) | Geometry, common math, transforms, and matrix inversion |
 | [Detail](../m3/detail/DEV_HISTORY.md) | Shared type constraints, alignment, and arithmetic helpers |
 | [Tests](../tests/DEV_HISTORY.md) | GLM comparisons, termination cases, regression tests, and benchmarks |
@@ -17,6 +18,7 @@ This record covers project-wide changes to structure, builds, and validation. Th
 - Use `PascalCase` for types and `snake_case` for functions, parameters, and local variables.
 - Prefix non-static data members with `m_` and use `snake_case`, as in `m_storage`, `m_columns`, and `m_data`.
 - Public static metadata keeps its established names, including `dimension`, `columns`, and `rows`.
+- Use `c_` followed by a PascalCase name for project-defined C++ concepts, such as `c_VectorLike`. The prefix identifies a compile-time constraint. Standard library concepts keep their standard names.
 
 ## Project changes
 
@@ -61,3 +63,15 @@ WG21 voted to add Contracts to the C++ working draft in February 2025 through P2
 - Kept compiler-specific requirements on the library target: GCC retains `stdc++exp`, Clang's GNU-style driver links libc++, and clang-cl and MSVC have separate branches for future settings. See the [library target configuration](../m3/xmake.lua).
 - Corrected the vector base class alias, removed the scalar/pointer ambiguity in `{0}` construction, and enabled constant evaluation through the matrix pointer constructor. See the [vector history](../m3/vector/DEV_HISTORY.md#2026-11-15--resolve-scalar-and-pointer-constructor-ambiguity) and [matrix history](../m3/matrix/DEV_HISTORY.md#2026-11-15--enable-constant-evaluation-of-pointer-construction).
 - Adjusted numerical tests that required unavailable `<cmath>` constant evaluation, while retaining `constexpr` on library functions and adding constructor compile-time regressions. Validated the resulting code with GCC, CLANG64 Clang, clang-cl, and MSVC on Windows x64. See the [test changes and validation](../tests/DEV_HISTORY.md#2026-11-15--validate-constructors-and-numerical-tests-across-toolchains).
+
+### 2026-11-21 · Prioritize repairs to the CPU math API
+
+The next iteration prioritizes repairs to the existing CPU graphics math operations and measures their performance under the same numerical requirements. A caller processing a batch must be able to handle a bad input and continue with the next object. The design allows early breaking API changes with documented migration paths. The first applications are [checked integer division](../m3/detail/DEV_HISTORY.md#2026-11-21--plan-recoverable-integer-division) and [checked matrix inversion](../m3/math/DEV_HISTORY.md#2026-11-21--plan-a-recoverable-matrix-inverse).
+
+Quaternion implementation will begin after all confirmed issues from this review have been fixed and their regression tests pass. The [quaternion history](../m3/quaternion/DEV_HISTORY.md) records the earlier scope and the proposed first rotation cases.
+
+### 2026-12-09 · Repair the CPU math API and library-only build
+
+- Removed automatic compilation database generation from the repository build. It scanned reference targets even during a library-only build. Developers and benchmark scripts now request the relevant database explicitly. The bilingual README includes the external application configuration and the Windows CLANG64 platform selection.
+- Moved `Qualifier` to `m3`, applied the project concept naming convention, and removed the blanket re-export of `m3.detail` and the storage base modules. Type constraints now reject cv-qualified elements and unsupported matrix shapes at template selection.
+- Landed the checked division and inverse APIs, made scalar and column access safe on temporaries, and added a packed matrix export. See the [API guide](API.md) for breaking changes and the [test history](../tests/DEV_HISTORY.md) for validation.

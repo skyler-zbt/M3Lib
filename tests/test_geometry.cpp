@@ -4,6 +4,17 @@ namespace {
 using test::Q;
 test::Runner runner;
 
+constexpr auto int_max = std::numeric_limits<int>::max();
+static_assert(m3::dot(m3::Vec<3, int>{int_max, 2, int_max}, m3::Vec<3, int>{1, 1, -1}) == 2);
+constexpr auto wide_max = std::numeric_limits<std::int64_t>::max();
+static_assert(m3::dot(m3::Vec<3, std::int64_t>{wide_max, wide_max, 1},
+                      m3::Vec<3, std::int64_t>{wide_max, -wide_max, 1}) == 1);
+// Consecutive integers satisfy n*n - (n-1)*(n+1) == 1.
+constexpr auto cross16 = m3::cross(m3::Vec<3, std::uint16_t>{65534, 65533, 0},
+                                   m3::Vec<3, std::uint16_t>{65535, 65534, 0});
+static_assert(cross16[0] == 0 && cross16[1] == 0 && cross16[2] == 1);
+static_assert(m3::reflect(m3::Vec<2, int>{int_max, 7}, m3::Vec<2, int>{1, 0})[0] == -int_max);
+
 template <int L, typename T, Q Qualifier>
 void vectors() {
     test::GVec<L, T> ga{T{0}}, gb{T{0}}, gn{T{0}};
@@ -93,7 +104,7 @@ void extremes() {
         runner.relative(m3::length(subnormal), glm::length(wide_subnormal), "subnormal length GLM widened");
         runner.vector(m3::normalize(subnormal), glm::normalize(wide_subnormal), "subnormal normalize GLM widened");
     } else if constexpr (L == 1 && Qualifier == Q::aligned_none) {
-        std::cout << "SKIP wide norms: long double exponent range is insufficient\n";
+        std::println("SKIP wide norms: long double exponent range is insufficient");
     }
 }
 
@@ -115,14 +126,15 @@ void integral_extremes() {
          m3::Vec<1, signed char, Qualifier>{std::numeric_limits<signed char>::max()}, "signed narrow span GLM");
     span(m3::Vec<1, unsigned char, Qualifier>{static_cast<unsigned char>(0)},
          m3::Vec<1, unsigned char, Qualifier>{std::numeric_limits<unsigned char>::max()}, "unsigned narrow span GLM");
+    const auto maximum = std::numeric_limits<std::uint64_t>::max();
+    const m3::Vec<1, std::uint64_t, Qualifier> last{maximum}, previous{maximum - 1};
+    runner.truth(m3::distance(last, previous) == 1.0 && m3::distance(previous, last) == 1.0,
+                 "unit distance between adjacent largest uint64 values");
     if constexpr (std::numeric_limits<long double>::digits >= 64) {
-        const auto maximum = std::numeric_limits<std::uint64_t>::max();
-        span(m3::Vec<1, std::uint64_t, Qualifier>{maximum},
-             m3::Vec<1, std::uint64_t, Qualifier>{maximum - 1}, "adjacent uint64 GLM");
         span(m3::Vec<1, std::int64_t, Qualifier>{std::numeric_limits<std::int64_t>::lowest()},
              m3::Vec<1, std::int64_t, Qualifier>{std::numeric_limits<std::int64_t>::max()}, "signed64 span GLM");
     } else if constexpr (Qualifier == Q::aligned_none) {
-        std::cout << "SKIP uint64 adjacency: long double has fewer than 64 significand bits\n";
+        std::println("SKIP signed64 span GLM: long double has fewer than 64 significand bits");
     }
     const m3::Vec<4, bool, Qualifier> a{true, true, false, true}, b{false, true, true, false};
     runner.check(m3::length(a), glm::length(test::as_glm<long double>(a)), "bool length extension GLM widened");
@@ -176,15 +188,11 @@ void qualifier() {
 void constant_results() {
     const auto integer_length = m3::length(m3::Vec<2, int>{50000, 0});
     runner.check(integer_length, glm::length(test::GVec<2, long double>{50000.0L, 0.0L}), "constant input length GLM");
-    if constexpr (std::numeric_limits<long double>::max_exponent
-                  > 2 * std::numeric_limits<float>::max_exponent) {
-        const auto normal = m3::normalize(m3::Vec<2, float>{std::numeric_limits<float>::max(), 0.0f});
-        runner.vector(normal, glm::normalize(test::GVec<2, long double>{std::numeric_limits<float>::max(), 0.0L}),
-                      "constant input normalize GLM widened");
-        const auto tiny_length = m3::length(m3::Vec<1, float>{std::numeric_limits<float>::denorm_min()});
-        runner.relative(tiny_length, glm::length(test::GVec<1, long double>{std::numeric_limits<float>::denorm_min()}),
-                        "constant input subnormal length GLM widened");
-    }
+    const auto normal = m3::normalize(m3::Vec<4, float>{std::numeric_limits<float>::max()});
+    for (int i = 0; i < 4; ++i)
+        runner.truth(normal[i] == 0.5f, "normalize four maximum float components");
+    const float tiny = std::numeric_limits<float>::denorm_min();
+    runner.truth(m3::length(m3::Vec<1, float>{tiny}) == tiny, "length of minimum subnormal float");
 }
 }
 

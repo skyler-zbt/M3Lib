@@ -1,15 +1,15 @@
 #pragma once
 
-#include <glm/glm.hpp>
-#include <glm/ext/matrix_integer.hpp>
-#include <glm/gtc/type_ptr.hpp>
+#include "glm_headers.hpp"
 
 import std;
 import m3;
 
+#include "reference_checks.hpp"
+
 namespace test {
 
-using Q = m3::detail::Qualifier;
+using Q = m3::Qualifier;
 template <int L, typename T> using GVec = glm::vec<L, T, glm::defaultp>;
 template <int N, typename T> using GMat = glm::mat<N, N, T, glm::defaultp>;
 
@@ -60,44 +60,7 @@ constexpr auto component_divide(const glm::mat<C, Rows, T, GQualifier>& a,
     return result;
 }
 
-struct Runner {
-    std::uint64_t checks = 0;
-    std::uint64_t failures = 0;
-
-    template <typename Actual, typename Expected>
-    void check(Actual actual, Expected expected, std::string_view name, bool signed_zero = false,
-               bool relative_only = false) {
-        ++checks;
-        const long double a = static_cast<long double>(actual);
-        const long double e = static_cast<long double>(expected);
-        bool equal;
-        if (std::isnan(e)) {
-            equal = std::isnan(a);
-        } else if (std::isinf(e)) {
-            equal = a == e;
-        } else if (!std::isfinite(a)) {
-            equal = false;
-        } else if constexpr (std::is_integral_v<Actual>) {
-            equal = a == e;
-        } else {
-            const long double scale = relative_only ? std::abs(e)
-                                                   : std::max(1.0L, std::abs(e));
-            const long double tolerance = 64.0L * std::numeric_limits<Actual>::epsilon() * scale;
-            equal = std::abs(a - e) <= tolerance;
-            if (signed_zero && a == 0 && e == 0)
-                equal = equal && std::signbit(a) == std::signbit(e);
-        }
-        if (equal)
-            return;
-        ++failures;
-        if (failures <= 20)
-            std::cerr << name << ": GLM=" << e << ", M3=" << a << '\n';
-    }
-
-    template <typename Actual, typename Expected>
-    void relative(Actual actual, Expected expected, std::string_view name) {
-        check(actual, expected, name, false, true);
-    }
+struct Runner : ScalarChecks {
 
     template <int L, typename Actual, Q Qualifier, typename Expected, glm::qualifier GQualifier>
     void vector(const m3::Vec<L, Actual, Qualifier>& actual,
@@ -116,15 +79,9 @@ struct Runner {
                       + std::to_string(c) + "][" + std::to_string(r) + "]");
     }
 
-    void truth(bool condition, std::string_view name) {
-        check(condition, true, name);
-    }
-
     int finish(std::string_view name) const {
-        std::cout << name << " (GLM " << GLM_VERSION_MAJOR << '.' << GLM_VERSION_MINOR
-                  << '.' << GLM_VERSION_PATCH << "): " << checks << " checks, "
-                  << failures << " failures\n";
-        return failures == 0 ? 0 : 1;
+        return ScalarChecks::finish(name, std::format("GLM {}.{}.{}",
+            GLM_VERSION_MAJOR, GLM_VERSION_MINOR, GLM_VERSION_PATCH));
     }
 };
 

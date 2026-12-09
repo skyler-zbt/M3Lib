@@ -26,3 +26,11 @@ The maintainer recalls that M3Lib took about 20 times as long as GLM in an early
 Constrained vector pointer constructors to pointer types convertible to `const T*`. Integer zero now selects the scalar constructor, so expressions such as `Vec<3, float>{0}` are unambiguous. Arrays, `T*`, and `const T*` remain accepted; objects that only provide a user-defined conversion to a pointer no longer match. See the [vector constructors](vec.cppm) and [constructor regression tests](../../tests/test_arithmetic.cpp).
 
 Corrected the generic `Vec` base class alias to refer directly to `VectorBase<L, T, Q>`, resolving the MSVC compilation error. Construction across dimensions remains deleted; the deletion message is retained as a comment alongside the ordinary `= delete` declaration. See the [base class](vector_base.cppm).
+
+### 2026-11-21 · Retain array storage and writable component aliases
+
+The review considered `std::variant` for coordinate, color, and texture names and retained the existing `std::array<T, L>` with named accessors. On a mutable vector, writing `v.r()` changes the same scalar read by `v.x()`, `v.s()`, and `v[0]`. All names are valid at the same time. A variant would track an active alternative that has no meaning for this operation. [Vector storage](vector_storage.cppm) · [Component accessors](vec.cppm)
+
+### 2026-12-09 · Preserve component aliases and bound vector borrows
+
+Lvalue accessors return references. Temporary vector subscripts and named accessors return values, and `value_ptr()` requires an lvalue owner. Structured bindings retain the tuple protocol. C-array and fixed-extent span constructors validate the input extent at compile time. The vector formatter is visible to importers and participates for element types formattable as `char`. [Vector access and constructors](../../docs/API.md#types-access-and-lifetime)

@@ -19,13 +19,18 @@ kind = "bin"
 main = "tests/benchmark_glm.cpp"
 required_features = ["benchmark"]
 
+[targets.benchmark_threeway]
+kind = "bin"
+main = "tests/benchmark_threeway.cpp"
+required_features = ["benchmark"]
+
 [lib]
 path = "m3/m3.cppm"
 
 [build]
 sources = ["m3/**/*.cppm"]
-include_dirs = ["tests/third_party/glm"]
-private_include_dirs = ["tests/third_party/glm"]
+include_dirs = ["tests/third_party/glm", "tests/third_party/DirectXMath/Inc"]
+private_include_dirs = ["tests/third_party/glm", "tests/third_party/DirectXMath/Inc"]
 # Contracts are paused pending the final ISO specification.
 # cxxflags = ["-fcontracts", "-fcontract-evaluation-semantic=observe"]
 

@@ -42,8 +42,10 @@ xmake build M3Lib
 xmake f -c -m debug --toolchain=mingw
 # Linux GCC
 xmake f -c -m debug --toolchain=gcc
-# Clang，GNU 风格驱动
+# Linux Clang，使用 libc++
 xmake f -c -m debug --toolchain=clang
+# Windows MSYS2 CLANG64，使用 libc++（将 <clang64>/bin 放在 PATH 首位）
+xmake f -c -p mingw -a x86_64 -m debug --toolchain=clang --mingw=<path-to-clang64>
 # Windows Clang，使用 MSVC ABI 和参数风格
 xmake f -c -m debug --toolchain=clang-cl
 # Windows MSVC
@@ -64,7 +66,19 @@ mcpp build
 
 ## 最小示例
 
-在依赖 `M3Lib` 的目标中构建此程序。
+在独立的 xmake 工程中，将本仓库放到 `vendor/M3Lib`，在应用的 `xmake.lua` 中引入库目录。应用目标会继承库的语言版本和链接选项。只有测试和基准目标需要下载用于对照的第三方库。
+
+```lua
+add_rules("mode.debug", "mode.release")
+includes("vendor/M3Lib/m3")
+
+target("example")
+    set_kind("binary")
+    add_deps("M3Lib")
+    add_files("main.cpp")
+```
+
+将下面的程序保存为 `main.cpp`，用上文对应的工具链配置应用工程，再执行 `xmake build example` 和 `xmake run example`。向量 (1, 2, 3) 与自身的点积为 14，程序应返回 0。
 
 ```cpp
 import m3;

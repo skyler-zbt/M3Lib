@@ -1,6 +1,5 @@
 -- M3Lib entry point. Keep repository-wide defaults and sub-project wiring here.
 add_rules("mode.debug", "mode.release")
-add_rules("plugin.compile_commands.autoupdate")
 
 -- These are defaults for this repository. The M3 target does not pin an
 -- architecture or toolchain, allowing an embedding project to choose them.

@@ -42,8 +42,10 @@ Reconfigure when switching toolchains, then run `xmake build M3Lib`:
 xmake f -c -m debug --toolchain=mingw
 # Linux GCC
 xmake f -c -m debug --toolchain=gcc
-# Clang with the GNU-style driver
+# Linux Clang with libc++
 xmake f -c -m debug --toolchain=clang
+# Windows MSYS2 CLANG64 with libc++ (put <clang64>/bin first on PATH)
+xmake f -c -p mingw -a x86_64 -m debug --toolchain=clang --mingw=<path-to-clang64>
 # Windows Clang with the MSVC ABI and flag style
 xmake f -c -m debug --toolchain=clang-cl
 # Windows MSVC
@@ -64,7 +66,19 @@ To use an existing GCC installation, pass `--toolchain path:<gcc-install-dir>` a
 
 ## Quick example
 
-Build this program in a target that depends on `M3Lib`.
+For an external xmake project, place this repository under `vendor/M3Lib`. Include the library directory in the application's `xmake.lua` to inherit its language and link requirements. Only the test and benchmark targets need the external reference libraries.
+
+```lua
+add_rules("mode.debug", "mode.release")
+includes("vendor/M3Lib/m3")
+
+target("example")
+    set_kind("binary")
+    add_deps("M3Lib")
+    add_files("main.cpp")
+```
+
+Save the program below as `main.cpp`, configure the application with the appropriate toolchain above, then run `xmake build example` and `xmake run example`. The dot product of (1, 2, 3) with itself is 14, so the program exits with status 0.
 
 ```cpp
 import m3;
