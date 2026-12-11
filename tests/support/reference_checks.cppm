@@ -1,11 +1,12 @@
-#pragma once
-
+module;
 #include <signal.h>
+
+export module m3.test.checks;
 
 import std;
 import m3;
 
-namespace test {
+export namespace test {
 template <typename T>
 std::string case_type(int dimension, m3::Qualifier qualifier) {
   constexpr std::array qualifiers{"aligned_none", "aligned_low",

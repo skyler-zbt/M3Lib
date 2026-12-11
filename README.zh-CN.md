@@ -56,7 +56,7 @@ xmake f -c -m debug --toolchain=msvc
 
 ### mcpp
 
-使用 mcpp 2026.10.31.3 或更新版本，在仓库根目录构建库。 [mcpp 配置](./mcpp.toml)
+使用 mcpp 2026.11.16.1 或更新版本，在仓库根目录构建库。这个版本支持项目清单中声明的测试特性。 [mcpp 配置](./mcpp.toml)
 
 ```sh
 mcpp build

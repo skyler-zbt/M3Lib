@@ -2,7 +2,7 @@
 
 The tests cover vector and matrix arithmetic, mathematical functions, output-parameter operations, and their edge cases. Numerical comparisons use the GLM checkout at `tests/third_party/glm` and the DirectXMath checkout at `tests/third_party/DirectXMath`. See the [test development history](DEV_HISTORY.md) for past test and benchmark results.
 
-Both references use the same structure: [reference_checks.hpp](support/reference_checks.hpp) contains scalar assertions and reporting; [glm_reference.hpp](support/glm_reference.hpp) and [directxmath_reference.hpp](support/directxmath_reference.hpp) contain library-specific conversions and vector/matrix comparisons. These adapters prepare or inspect values; benchmark kernels call the libraries' operations directly. Test and benchmark output uses `std::println`, including the stream overload for error messages and CSV files.
+Test cases import `std`, the public `m3` API they exercise, and the reference module they need. Both reference modules share the assertions and diagnostics in [m3.test.checks](support/reference_checks.cppm). [m3.test.glm](support/glm_reference.cppm) and [m3.test.directx](support/directxmath_reference.cppm) configure their scalar backends and include vendor headers in their global module fragments. They expose the library operations, type conversions and comparisons used by the suites. The quaternion suite imports both. The benchmark kernels call the same native library operations. Test and benchmark output uses `std::println`.
 
 ## Running the tests
 
@@ -16,6 +16,9 @@ python tests/clone_directxmath.py
 To reproduce a run, pass the full `glm_git_head` and `directxmath_git_head` from its `environment.json` to the corresponding script with `--ref`. Git must still serve those commits. Each script verifies the resulting HEAD. With an existing checkout, an explicit revision mismatch or a missing local ref produces an error. Omitting `--ref` reuses the existing revision and prints its ID. A run with recorded local changes also needs those changes to reproduce it.
 
 The [GLM script](clone_glm.py) and [DirectXMath script](clone_directxmath.py) also accept a branch or tag. Use `--destination` for a separate checkout. The test build uses the paths under `tests/third_party`, so adjust the include paths when testing from a different destination.
+
+For a single suite, prepare only the reference libraries it imports. The arithmetic suite needs GLM, the DirectXMath suite needs DirectXMath, and the quaternion suite needs both. The comparison controls in `test_reference_checks` run on their own.
+
 On non-Windows platforms, DirectXMath also requires a `sal.h` header on the include
 path; follow the upstream README's compiler-support instructions.
 
@@ -67,7 +70,9 @@ mcpp test --profile release --strict
 ./tests/run_mcpp_guards.ps1 -Profile release
 ```
 
-The [reference-header dependency](reference_headers/mcpp.toml) supplies the local GLM and DirectXMath include directories to `mcpp test` and to the `benchmark` feature. Build both benchmark executables with `mcpp build --features benchmark --release --strict`.
+mcpp enables the `test-support` feature automatically for `mcpp test`. It adds the three test modules and the [local reference header paths](reference_headers/mcpp.toml). The `benchmark` feature also enables `test-support`. Build both benchmark executables with `mcpp build --features benchmark --release --strict`. A default library build needs only `mcpp.toml` and the `m3/` source tree.
+
+If you add a reference checkout after mcpp has already built the test modules, run `mcpp clean` once before rerunning the tests. mcpp can reuse a compiled adapter that saw no headers for that library.
 
 ### Benchmarks
 
@@ -157,7 +162,7 @@ two-library script writes to `build/glm-comparison/`.
 - `release-tests.log` captures Release test output; the two-library script also produces `debug-tests.log`. Separate configuration and benchmark build logs retain the build commands and failures.
 - `results.csv` records the median, minimum, and maximum for each implementation, the M3/reference time ratios, checksums, and the result error for each benchmark.
 - `samples.csv` records raw samples and execution order.
-- `compile_commands.json` and `compile-commands.log` capture the compilation database exported for the Release benchmark and the export log.
+- `compile_commands.json` and `compile-commands.log` capture the compilation database exported for the Release benchmark and the export log. Look up `glm_reference.cppm` or `directxmath_reference.cppm` in the database for the reference module compilation commands.
 - `environment.json` records the CPU, the thread affinity actually used, both reference repository revisions, source hashes, and the actual compiler command lines.
 - `summary.md` contains the full benchmark table.
 

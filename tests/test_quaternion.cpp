@@ -1,9 +1,7 @@
-#include "support/directxmath_headers.hpp"
-#include "support/glm_headers.hpp"
-#include <glm/gtc/quaternion.hpp>
-
-#include "support/directxmath_reference.hpp"
-#include "support/glm_reference.hpp"
+import std;
+import m3;
+import m3.test.glm;
+import m3.test.directx;
 
 namespace {
 using m3::Qualifier;
@@ -234,18 +232,18 @@ template <typename T, Qualifier Q> void normalization_cases() {
 }
 
 void directx_reference() {
-  namespace dx = DirectX;
+  namespace dx = test::dx_ref;
   const m3::vec3 axis_x{1.0f, 0.0f, 0.0f};
   const m3::vec3 axis_y{0.0f, 1.0f, 0.0f};
-  const auto qx = m3::try_from_axis_angle(axis_x, dx::XM_PIDIV2);
-  const auto qy = m3::try_from_axis_angle(axis_y, dx::XM_PIDIV2);
+  const auto qx = m3::try_from_axis_angle(axis_x, dx::half_pi);
+  const auto qy = m3::try_from_axis_angle(axis_y, dx::half_pi);
   dx_runner.truth(qx && qy, "DirectXMath comparison inputs accepted");
   if (!qx || !qy)
     return;
   const auto dx_x =
-      dx::XMQuaternionRotationAxis(test::directx::as_dx(axis_x), dx::XM_PIDIV2);
+      dx::XMQuaternionRotationAxis(test::directx::as_dx(axis_x), dx::half_pi);
   const auto dx_y =
-      dx::XMQuaternionRotationAxis(test::directx::as_dx(axis_y), dx::XM_PIDIV2);
+      dx::XMQuaternionRotationAxis(test::directx::as_dx(axis_y), dx::half_pi);
   const auto dx_q = dx::XMQuaternionMultiply(dx_x, dx_y);
   const auto m3_q = *qy * *qx;
   dx_runner.vector(m3::rotate(m3_q, axis_y),

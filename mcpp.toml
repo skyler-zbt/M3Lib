@@ -5,7 +5,7 @@
 name        = "M3Lib"
 version     = "0.1.0"
 standard    = "c++26"
-mcpp        = ">=2026.10.31.3"
+mcpp        = ">=2026.11.16.1"
 description = "A modern C++ graphics math library"
 license     = "Apache-2.0"
 authors     = ["Skyler"]
@@ -34,15 +34,14 @@ sources = ["m3/**/*.cppm"]
 
 [test]
 discover = ["tests/test_*.cpp"]
-
-[dev-dependencies]
-m3lib-test-headers = { path = "tests/reference_headers" }
+features = ["test-support"]
 
 [features]
 default = []
-benchmark = { sources = ["tests/support/benchmark_platform.cpp"] }
+test-support = { sources = ["tests/support/*.cppm"] }
+benchmark = { implies = ["test-support"], sources = ["tests/support/benchmark_platform.cpp"] }
 
-[feature-deps.benchmark]
+[feature-deps.test-support]
 m3lib-test-headers = { path = "tests/reference_headers" }
 
 [toolchain]

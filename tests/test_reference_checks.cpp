@@ -1,4 +1,5 @@
-#include "support/reference_checks.hpp"
+import std;
+import m3.test.checks;
 
 int main() {
   test::ScalarChecks runner;

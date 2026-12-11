@@ -1,4 +1,6 @@
-#include "support/glm_reference.hpp"
+import std;
+import m3;
+import m3.test.glm;
 
 namespace {
 test::Runner runner;

@@ -56,7 +56,7 @@ Compiler-specific requirements belong in the `on_config` branches in the [librar
 
 ### mcpp
 
-From the repository root, build the library with mcpp 2026.10.31.3 or later. [mcpp configuration](./mcpp.toml)
+From the repository root, build the library with mcpp 2026.11.16.1 or later. This version supports the test features declared in the project manifest. [mcpp configuration](./mcpp.toml)
 
 ```sh
 mcpp build

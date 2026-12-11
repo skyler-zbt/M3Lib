@@ -1,11 +1,12 @@
-#include "support/directxmath_headers.hpp"
-#include "support/glm_headers.hpp"
+import std;
+import m3;
+import m3.test.glm;
+import m3.test.directx;
 
 #include "support/benchmark_common.hpp"
-#include "support/directxmath_reference.hpp"
 
 namespace {
-namespace dx = DirectX;
+namespace dx = test::dx_ref;
 
 template <VectorOp Op, int L>
 using DXVectorOutput =
@@ -329,13 +330,14 @@ int main(int argc, char **argv) {
     std::println(std::cerr,
                  "compiler={}\nGLM={}.{}.{}\nDirectXMath={}\npinned_cpu={}"
                  "\nobjects={}\nsamples={}\nminimum_sample_ms={}",
-                 compiler_version(), GLM_VERSION_MAJOR, GLM_VERSION_MINOR,
-                 GLM_VERSION_PATCH, DIRECTX_MATH_VERSION, cpu, config.count,
-                 config.samples, config.min_sample_ms);
+                 compiler_version(), test::glm_ref::version_major,
+                 test::glm_ref::version_minor, test::glm_ref::version_patch,
+                 dx::version, cpu, config.count, config.samples,
+                 config.min_sample_ms);
     std::println(std::cerr,
                  "backends=GLM_FORCE_PURE; _XM_NO_INTRINSICS_; compiler "
                  "auto-vectorization enabled\nGLM_CONFIG_SIMD={}",
-                 GLM_CONFIG_SIMD);
+                 test::glm_ref::config_simd);
     std::println(std::cerr,
                  "inverse_inputs=strictly diagonally "
                  "dominant\nprecomputed_inverse_inputs=shared GLM inverse "

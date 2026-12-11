@@ -1,3 +1,7 @@
+import std;
+import m3;
+import m3.test.glm;
+
 #include "support/benchmark_common.hpp"
 
 int main(int argc, char *argv[]) {
@@ -37,14 +41,15 @@ int main(int argc, char *argv[]) {
     std::println(std::cerr,
                  "compiler={}\nGLM={}.{}.{}\npinned_cpu={}\nobjects={}"
                  "\nsamples={}\nminimum_sample_ms={}",
-                 compiler_version(), GLM_VERSION_MAJOR, GLM_VERSION_MINOR,
-                 GLM_VERSION_PATCH, selected_cpu, config.count, config.samples,
+                 compiler_version(), test::glm_ref::version_major,
+                 test::glm_ref::version_minor, test::glm_ref::version_patch,
+                 selected_cpu, config.count, config.samples,
                  config.min_sample_ms);
     std::println(
         std::cerr,
         "layout=packed float; "
         "GLM_FORCE_PURE\nGLM_CONFIG_SIMD={}\nGLM_CONFIG_ALIGNED_GENTYPES={}",
-        GLM_CONFIG_SIMD, GLM_CONFIG_ALIGNED_GENTYPES);
+        test::glm_ref::config_simd, test::glm_ref::config_aligned_gentypes);
     std::println(std::cerr,
                  "inverse_inputs=strictly diagonally dominant; inverse() timed "
                  "separately\nprecomputed_inverse_inputs=GLM inverse computed "

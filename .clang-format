@@ -254,7 +254,8 @@ SeparateDefinitionBlocks: Leave
 ShortNamespaceLines: 1
 SkipMacroDefinitionBody: false
 SortIncludes:
-  Enabled:         true
+  # Preserve the order of headers that configure macros or import modules.
+  Enabled:         false
   IgnoreCase:      false
   IgnoreExtension: false
 SortJavaStaticImport: Before

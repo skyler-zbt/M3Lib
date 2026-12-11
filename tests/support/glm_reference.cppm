@@ -1,13 +1,95 @@
-#pragma once
+module;
 
-#include "glm_headers.hpp"
+// mcpp builds all test modules even when only one suite is selected.
+#if __has_include(<glm/glm.hpp>)
+#define M3_TEST_HAS_GLM
+#ifndef GLM_FORCE_PURE
+#define GLM_FORCE_PURE
+#endif
+#include <glm/glm.hpp>
+
+#include <glm/ext/matrix_integer.hpp>
+#include <glm/gtc/quaternion.hpp>
+#elif !defined(MCPP_FEATURE_TEST_SUPPORT)
+#error "GLM is required for this target. Run python tests/clone_glm.py."
+#endif
+
+export module m3.test.glm;
 
 import std;
 import m3;
 
-#include "reference_checks.hpp"
+export import m3.test.checks;
 
-namespace test {
+#ifdef M3_TEST_HAS_GLM
+// Keep GLM's native overloads, including operators found through ADL.
+export namespace glm {
+using ::glm::abs;
+using ::glm::acos;
+using ::glm::angleAxis;
+using ::glm::asin;
+using ::glm::atan;
+using ::glm::ceil;
+using ::glm::clamp;
+using ::glm::cos;
+using ::glm::cross;
+using ::glm::defaultp;
+using ::glm::degrees;
+using ::glm::distance;
+using ::glm::dot;
+using ::glm::dvec3;
+using ::glm::exp;
+using ::glm::exp2;
+using ::glm::floor;
+using ::glm::fract;
+using ::glm::inverse;
+using ::glm::inversesqrt;
+using ::glm::length;
+using ::glm::log;
+using ::glm::log2;
+using ::glm::mat;
+using ::glm::mat3_cast;
+using ::glm::mat4;
+using ::glm::matrixCompMult;
+using ::glm::max;
+using ::glm::min;
+using ::glm::mix;
+using ::glm::mod;
+using ::glm::normalize;
+using ::glm::operator+;
+using ::glm::operator-;
+using ::glm::operator*;
+using ::glm::operator/;
+using ::glm::operator==;
+using ::glm::operator!=;
+using ::glm::packed_highp;
+using ::glm::pow;
+using ::glm::radians;
+using ::glm::reflect;
+using ::glm::refract;
+using ::glm::sign;
+using ::glm::sin;
+using ::glm::smoothstep;
+using ::glm::sqrt;
+using ::glm::step;
+using ::glm::tan;
+using ::glm::vec;
+using ::glm::vec2;
+using ::glm::vec3;
+using ::glm::vec4;
+} // namespace glm
+
+export namespace test::glm_ref {
+inline constexpr int version_major = GLM_VERSION_MAJOR;
+inline constexpr int version_minor = GLM_VERSION_MINOR;
+inline constexpr int version_patch = GLM_VERSION_PATCH;
+inline constexpr int config_simd = GLM_CONFIG_SIMD;
+inline constexpr int config_aligned_gentypes = GLM_CONFIG_ALIGNED_GENTYPES;
+static_assert(config_simd == 0,
+              "GLM reference tests require the scalar backend");
+} // namespace test::glm_ref
+
+export namespace test {
 
 using Q = m3::Qualifier;
 template <int L, typename T> using GVec = glm::vec<L, T, glm::defaultp>;
@@ -112,9 +194,10 @@ struct Runner : ScalarChecks {
 
   int finish(std::string_view name) const {
     return ScalarChecks::finish(
-        name, std::format("GLM {}.{}.{}", GLM_VERSION_MAJOR, GLM_VERSION_MINOR,
-                          GLM_VERSION_PATCH));
+        name, std::format("GLM {}.{}.{}", glm_ref::version_major,
+                          glm_ref::version_minor, glm_ref::version_patch));
   }
 };
 
 } // namespace test
+#endif

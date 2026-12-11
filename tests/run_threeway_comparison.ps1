@@ -93,7 +93,7 @@ try {
     }
     $comparisonSourceFiles = @(Get-ChildItem -LiteralPath 'm3' -Recurse -Filter '*.cppm') +
         @(Get-ChildItem -LiteralPath 'tests' -Filter '*.cpp') +
-        @(Get-ChildItem -LiteralPath 'tests/support' -File | Where-Object Extension -in '.hpp', '.cpp') +
+        @(Get-ChildItem -LiteralPath 'tests/support' -File | Where-Object Extension -in '.hpp', '.cpp', '.cppm') +
         @(Get-Item -LiteralPath 'tests/run_threeway_comparison.ps1', 'tests/xmake.lua', 'xmake.lua', 'm3/xmake.lua', 'mcpp.toml')
     $comparisonSourceHashes = @($comparisonSourceFiles | ForEach-Object { [pscustomobject]@{
         path = [IO.Path]::GetRelativePath($comparisonRoot, $_.FullName)

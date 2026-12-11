@@ -1,7 +1,5 @@
 #pragma once
 
-#include "glm_reference.hpp"
-
 extern "C" int benchmark_pin_cpu(int preferred);
 
 #if defined(__GNUC__) && !defined(__clang__)
