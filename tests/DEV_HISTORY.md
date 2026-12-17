@@ -1,50 +1,50 @@
 # Test development history
 
-See the [testing guide](README.md) for how to run the tests, their coverage, and the comparison rules. See the [project development history](../docs/DEV_HISTORY.md) for project-wide changes.
+[简体中文](DEV_HISTORY.zh-CN.md) · [Testing guide](README.md) · [Benchmarks](BENCHMARKS.md) · [Project history](../docs/DEV_HISTORY.md)
+
+Entries describe the work and measurements on the dates shown. Commits may be later. One test program can perform thousands of checks across types, alignment modes and individual components. Counts reflect the tests and toolchains available at the time.
 
 ## Key changes
 
 ### 2026-06-01 · Split tests by module
 
-Split the original vector test file into cases for vectors, mathematical functions, and C++ language features.
+The original vector test file was split into tests for vectors, mathematical functions and C++ language features.
 
 ### 2026-06-06 to 2026-07-07 · Early termination tests
 
-Added edge-case tests using `fork` and `waitpid` to check out-of-bounds access and division by zero in child processes. Later removed these tests because they depended on POSIX process APIs. Dedicated Contracts cases and CI builds then covered contract verification.
+Early tests used `fork` and `waitpid` to check whether out-of-bounds access and division by zero terminated a child process. The dependency on POSIX process APIs led to the removal of those tests. Dedicated Contracts cases and CI builds then covered contract violations.
 
 ### 2026-10-10 · Remove old tests and introduce GLM
 
-Removed the old test sources and disabled their targets. Added a script to fetch the GLM reference library into `tests/third_party/glm`. See the [current GLM setup script](clone_glm.py).
+The old test sources were removed and their targets disabled. A [setup script](clone_glm.py) fetched GLM into `tests/third_party/glm` for reference calculations.
 
 ### 2026-10-31 · Validate matrix operations and inversion
 
-The README and testing guide from that date reported the following results. The original report and logs are unavailable in the current checkout. These figures describe that run.
+The history recorded in `4b9303f` attributes these figures to the README and testing guide of 31 October. The repository does not include the original report or logs.
 
-- xmake reported zero failures across 320,957 numerical checks in each of Debug and Release. All 35 xmake tests behaved as expected.
+- Debug and Release each completed 320,957 numerical checks with zero failures. All 35 Xmake cases behaved as expected in each mode.
 - mcpp 2026.10.31.3 with GCC 16.2.0 on Windows passed seven numerical cases in each of `dev` and `release`. An external script also verified 28 termination cases in each configuration.
-- The local run completed 71 performance comparisons against GLM. The initial `inverse` implementation took substantially longer than GLM on that workload.
+- The local run completed 71 performance comparisons against GLM. On that workload, the initial `inverse` implementation took longer than GLM.
 
 ### 2026-11-09 · Rebuild numerical comparisons and regression tests
 
-- Organized cases around arithmetic, matrices, inversion, geometry, common math, transcendental functions, and division with output parameters. GLM's matrix `/` multiplies by an inverse, so the component-wise division reference is assembled one column at a time using GLM vector division. Inversion tests compare against GLM and check the residuals when multiplying by the inverse on either side. See the [matrix tests](test_matrix.cpp), the [inversion tests](test_inverse.cpp), and the [matrix interface history](../m3/matrix/DEV_HISTORY.md#2026-11-09--separate-linear-algebra-and-component-wise-operations).
-- Restored termination checks in separate processes. xmake registers these cases as expected failures. With mcpp, a helper script launches the test executable, first using invalid arguments to verify startup and argument forwarding. It then checks the exit code expected from each termination case. See the [xmake test configuration](xmake.lua) and the [mcpp termination check script](run_mcpp_guards.ps1).
-- Separated the GLM benchmarks from correctness tests to keep concurrent test execution from affecting timings. xmake provides a separate Release target named `benchmark_glm`. mcpp enables that target through the `benchmark` feature. See the [comparison script](run_glm_comparison.ps1) and the [mcpp configuration](../mcpp.toml).
+- The numerical suites covered arithmetic, matrices, inversion, geometry, common math, transcendental functions and division with output parameters. GLM's matrix `/` multiplies by an inverse, so the [matrix tests](test_matrix.cpp) constructed the component-wise reference by dividing GLM vectors one column at a time. The [inversion tests](test_inverse.cpp) compared results with GLM and checked how closely both `AX` and `XA` approached the identity for an input `A` and its computed inverse `X`. See the [matrix interface history](../m3/matrix/DEV_HISTORY.md#2026-11-09--separate-linear-algebra-and-component-wise-operations).
+- The restored termination tests ran in separate processes. [Xmake](xmake.lua) initially treated them as expected failures, then switched to [signal-based checks](#2026-12-09--verify-the-cpu-math-api-repairs). The [mcpp script](run_mcpp_guards.ps1) first verified startup and argument forwarding using invalid arguments. It then checked the exit code of each termination case.
+- Running [GLM benchmarks](run_glm_comparison.ps1) separately kept concurrent tests from affecting the timings. Xmake provided a Release target named `benchmark_glm`. [mcpp](../mcpp.toml) enabled it through the `benchmark` feature.
 
 ### 2026-11-09 · Check Windows Clang compatibility
 
-- Used Clang 23.1.4 with the `x86_64-w64-windows-gnu` target and libstdc++ from MSYS2 UCRT64 GCC 16.2.0. Built the standard library and M3Lib modules manually, archived the static library, then linked and ran the README example. The example exited with code 0.
-- In the same configuration, the arithmetic, division and output, inversion, matrix, and transcendental tests passed. The common math and geometry tests failed to compile because the required calls to functions such as `floor`, `fmod`, `sqrt`, and `hypot` could not be evaluated at compile time. See the [common math tests](test_common_math.cpp) and the [geometry tests](test_geometry.cpp).
-- With xmake and `clang-cl` targeting the MSVC ABI, the static library and example source compiled. The first link inherited `stdc++exp` from the library target's public dependencies, and the MSVC linker reported `LNK1104` because it could not find `stdc++exp.lib`.
-- Limited public linking of `stdc++exp` to GCC. Built and ran the README example with `clang-cl` 23.1.4 and UCRT64 GCC 16.2.0. Both runs exited with code 0, and the link command confirmed that GCC still received `-lstdc++exp`. See the [library target configuration](../m3/xmake.lua).
-- A later build with MSYS2 MINGW64 Clang 23.1.5 and `-stdlib=libc++` produced the static library and ran the README example successfully. The test executable linked against `libc++.dll`. Four of seven numerical tests passed. The common math, geometry, and inversion tests failed to compile because the required `<cmath>` calls could not be evaluated at compile time.
+- A manual Windows build of the `std` and `m3` modules used Clang 23.1.4 with libstdc++ from UCRT64 GCC 16.2. The example and five of seven numerical suites ran successfully. The common math and geometry suites failed to compile because the toolchain could not evaluate the required `<cmath>` calls at compile time.
+- MINGW64 Clang 23.1.5 with libc++ ran four of seven suites. The inversion suite also required unsupported constant evaluation.
+- clang-cl inherited the `stdc++exp` dependency and failed to link. Restricting that dependency to GCC in the [library configuration](../m3/xmake.lua) allowed the external example to run with both compilers.
 
 ### 2026-11-15 · Validate constructors and numerical tests across toolchains
 
-Changed seven local result declarations from `constexpr` to `const` in the [common math](test_common_math.cpp), [geometry](test_geometry.cpp), and [inversion](test_inverse.cpp) tests. Those declarations required constant evaluation through `<cmath>` calls that the tested Clang and MSVC toolchains could not provide. Library functions retain their `constexpr` declarations; passing these numerical tests establishes runtime behavior, not constant-evaluation support for those calls.
+Seven local result declarations in the [common math](test_common_math.cpp), [geometry](test_geometry.cpp) and [inversion](test_inverse.cpp) tests changed from `constexpr` to `const`. Those declarations required constant evaluation through `<cmath>` calls that the tested Clang and MSVC toolchains could not provide. The library functions kept their `constexpr` declarations. Those tests establish runtime behavior only.
 
-Added 84 combinations of constructor checks in the [arithmetic tests](test_arithmetic.cpp), covering vector dimensions 1–4, square matrices of order 2–4, int/float/double, and all four qualifiers. Each combination is evaluated by `static_assert` and verifies literal `{0}` initialization, arrays, mutable and const pointers, and column-major matrix construction. These regressions exercise the [vector](../m3/vector/DEV_HISTORY.md#2026-11-15--resolve-scalar-and-pointer-constructor-ambiguity) and [matrix](../m3/matrix/DEV_HISTORY.md#2026-11-15--enable-constant-evaluation-of-pointer-construction) constructor fixes.
+The [arithmetic tests](test_arithmetic.cpp) added constructor checks for 84 combinations covering vector dimensions 1–4, square matrices of order 2–4, `int`, `float`, `double` and all four alignment modes. The `static_assert` checks covered literal `{0}` initialization, arrays, pointers to mutable and const elements, and column-major matrix construction. These regressions exercise the [vector](../m3/vector/DEV_HISTORY.md#2026-11-15--resolve-scalar-and-pointer-constructor-ambiguity) and [matrix](../m3/matrix/DEV_HISTORY.md#2026-11-15--enable-constant-evaluation-of-pointer-construction) constructor fixes.
 
-The library build, all seven numerical test programs, and the constructor assertions passed in the following Windows x64 configurations using Xmake and the project's C++26 setting:
+The library built and all seven numerical programs and constructor assertions passed on Windows x64 with Xmake and the project's C++26 setting.
 
 | Toolchain | Standard library | Modes |
 | --- | --- | --- |
@@ -55,11 +55,15 @@ The library build, all seven numerical test programs, and the constructor assert
 
 GCC and CLANG64 completed 320,957 numerical checks per configuration. The MSVC STL configurations completed 319,973, with existing tests explicitly skipping reference calculations requiring greater `long double` range or precision. All reported zero numerical failures.
 
-GCC Debug, CLANG64 Debug, clang-cl Debug, and MSVC Release also completed all 35 Xmake cases under the existing `should_fail` rules; the 28 expected terminations were not independently checked for exact CRT exit status. The GCC Release run of the full suite was interrupted after abort dialogs were reported. Its seven ordinary numerical programs were subsequently run without termination-test arguments and all passed; the interrupted full suite is not recorded as a pass.
+GCC Debug, CLANG64 Debug, clang-cl Debug and MSVC Release completed all 35 Xmake cases under the `should_fail` rules. The 28 expected terminations were not independently checked for exact CRT exit status.
+
+Abort dialogs interrupted the full GCC Release run. All seven numerical programs passed when run separately without termination-test arguments. The full suite remained unverified in that configuration. A [later signal handler](#2026-12-09--verify-the-cpu-math-api-repairs) exits in the child process.
 
 ### 2026-12-09 · Verify the CPU math API repairs
 
-The reference comparator now requires an exact zero and the requested sign in signed-zero cases. The guard programs install a `SIGABRT` handler in the child process. An observed abort returns status 0, ordinary return fails the case, and unknown arguments return 2. Recoverable numeric errors are checked in the numerical programs, including preservation of the destination after failed integer division. The inverse suite tests the full NaN result, error reasons, extreme column scales and rounding at the constant-evaluation range limit.
+#### Correctness and process controls
+
+Signed-zero comparisons began requiring both exact zero and the expected sign. A child-process handler for `SIGABRT` returned exit status 0 on observing the signal. An ordinary return from the operation under test failed the case. Unknown arguments returned 2. Numerical tests covered recoverable errors, including preservation of the destination after failed integer division. Inversion tests checked the all-NaN result on failure, error reasons, extreme column scales and rounding at the constant-evaluation range limit.
 
 Windows x64 validation used Xmake 3.1.2 and the C++26 build configuration. Each configuration ran nine numerical or comparison programs and nine guard cases.
 
@@ -69,13 +73,15 @@ Windows x64 validation used Xmake 3.1.2 and the C++26 build configuration. Each 
 | CLANG64 Clang 23.1.5 with libc++ | Debug | 18/18 | 378,450 |
 | MSVC 19.51.36260 with MSVC STL | Release | 18/18 | 377,474 |
 
-The MSVC STL reference tests skip cases that require wider `long double` range or precision. GCC built the static library in a copy with both reference checkouts absent. Independent applications on GCC, CLANG64 and MSVC compiled, linked and ran through `import m3`. See the [reproduction commands](README.md).
+The MSVC STL reference tests skipped cases that require wider `long double` range or precision. GCC built the static library in a copy with both reference checkouts absent. Independent applications on GCC, CLANG64 and MSVC compiled, linked and ran through `import m3`. See the [testing guide](README.md).
 
-mcpp 2026.11.18.1 with GCC 16.2.0 in offline mode passed all nine programs and 378,450 assertions in both `dev` and `release`. The [guard script](run_mcpp_guards.ps1) separately reported nine expected signals and three status-2 argument controls in each profile.
+mcpp 2026.11.18.1 with GCC 16.2.0 in offline mode passed all nine programs and 378,450 assertions in both `dev` and `release`. In each profile, the [guard script](run_mcpp_guards.ps1) separately verified nine expected signals and confirmed that three invalid argument lists each produced exit code 2.
 
 The reference checkout helpers reproduced GLM `6f14f4792a0cde5d0cf2c910506724d61cb95834` and DirectXMath `6ac6a3c51d4d99237656f22486ae5177c14c565d` from local Git mirrors. They also rejected a mismatched existing checkout and preserved its untracked files.
 
-The comparison scripts completed 71 M3/GLM cases with `-Count 128 -Samples 5 -MinSampleMs 1` and 44 three-library cases with `-Count 128 -Samples 6 -MinSampleMs 1`. Both exported their target compilation databases, build and test logs, per-sample timings and environment summaries. The two-library script rejects even sample counts before configuring Xmake.
+#### Benchmark runs
+
+The comparison scripts completed 71 M3/GLM cases with `-Count 128 -Samples 5 -MinSampleMs 1` and 44 three-library cases with `-Count 128 -Samples 6 -MinSampleMs 1`. Both exported their target compilation databases, build and test logs, per-sample timings and environment summaries. The two-library script rejected even sample counts before configuring Xmake.
 
 The Release three-library benchmark ran all 44 cases twice on the same Windows x64 GCC 16.2 system. It used `-O3`, default packed floats, 4,096 objects per batch, logical CPU 2, the scalar reference backends, and a 12 ms calibration target. The values below are the medians across 24 samples in nanoseconds per object. Inputs and result checks were outside the measured loop.
 
@@ -85,36 +91,139 @@ The Release three-library benchmark ran all 44 cases twice on the same Windows x
 | mat4/component_divide | 2.347 | 2.351 | 2.332 |
 | mat4/inverse | 93.621 | 5.779 | 13.206 |
 
-The Vec4 division kernels for M3 and GLM generated the same vector loads, packed division and store. Against the previous three-library capture with matching repetition counts, M3 went from 2.166 to 0.593 ns per Vec4 division and from 8.995 to 2.347 ns per Mat4 component division. The inverse timed complete inversion of diagonally dominant inputs. All three Mat4 representations measured 64 bytes with 4-byte alignment. Each inverse run with 512 repetitions per sample gave 65.654 ns per Mat4 for the earlier M3 capture and 93.531 ns for the first repaired capture.
+M3 and GLM generated the same vector loads, packed division and store for Vec4 division. Compared with an earlier run at matching repetition counts, M3 took 0.593 ns per Vec4 division (previously 2.166) and 2.347 ns per Mat4 component-wise division (previously 8.995).
 
-An isolated inverse timing compared commit `79577b3` with the repaired source in a single executable. GCC 16.2 used `-O3 -march=x86-64 -mtune=generic -fno-fast-math -ffp-contract=off` on Windows x64 and an i9-13980HX pinned to logical CPU 2. Each of seven alternating trials processed 96 batches of 512 diagonally dominant float matrices per implementation and consumed every result. The median times were 7.62 to 11.95 ns per Mat2, 28.05 to 50.80 ns per Mat3, and 63.91 to 115.75 ns per Mat4. The checksums matched. Removing only the hot-loop product-underflow check in a temporary variant reduced Mat4 time in that variant's paired run. The exact magnitude varied between runs. The repair retains the check because an underflowed term can affect a later elimination step.
+The inverse benchmark timed complete inversions of diagonally dominant matrices. All three Mat4 types occupied 64 bytes with 4-byte alignment. Restricting the comparison to runs with 512 repetitions per sample gave 65.654 ns per Mat4 for the earlier M3 implementation and 93.531 ns for the first run after the repair.
+
+#### Isolated inversion experiment
+
+A single executable compared `79577b3` with the repaired source. GCC 16.2 used `-O3 -march=x86-64 -mtune=generic -fno-fast-math -ffp-contract=off` on Windows x64. The process ran on logical CPU 2 of an i9-13980HX. Each of seven alternating trials processed 96 batches of 512 diagonally dominant float matrices per implementation and consumed every result. The checksums matched.
+
+| Matrix | Before repair (ns) | After repair (ns) |
+| --- | ---: | ---: |
+| Mat2 | 7.62 | 11.95 |
+| Mat3 | 28.05 | 50.80 |
+| Mat4 | 63.91 | 115.75 |
+
+The table shows median times per matrix. A separate paired comparison found that removing only the product-underflow check from the inner loop reduced Mat4 time. The size of the reduction varied between runs. The repair retained the check because an underflowed term can affect a later elimination step.
 
 ### 2026-12-09 · Validate the first quaternion API
 
-Added a public-import [quaternion suite](test_quaternion.cpp) for float and double with all four alignment qualifiers. Hand-calculated cases establish positive rotation and multiplication order. GLM provides an oblique-axis reference, and DirectXMath verifies the reversed call argument order and the row-to-column matrix transpose. The suite also checks homogeneous matrix entries, constexpr algebra, and normalization of finite extremes and subnormals.
+The [quaternion suite](test_quaternion.cpp) imported the public API and covered `float` and `double` in all four alignment modes. Hand calculations established the positive rotation direction and multiplication order. GLM supplied an oblique-axis reference. The DirectXMath comparison reversed argument order and transposed its row-vector matrix to match M3 conventions. Other checks covered homogeneous matrix entries, constant evaluation of algebraic operations, and normalization of extreme finite and subnormal values.
 
-On Windows x64, UCRT64 GCC 16.2.0 passed all 19 xmake cases in both Debug and Release. The quaternion target also passed in CLANG64 Clang Debug and MSVC Release. It evaluated 780 runtime checks per configuration. Separate GCC and MSVC applications built from the library alone and agreed on a quarter-turn about +Z through both vector rotation and matrix multiplication.
+On Windows x64, UCRT64 GCC 16.2.0 passed all 19 Xmake cases in both Debug and Release. The quaternion target also passed in CLANG64 Clang Debug and MSVC Release. It evaluated 780 runtime checks per configuration. Separate GCC and MSVC applications built from the library alone and agreed on a quarter-turn about +Z through both vector rotation and matrix multiplication.
 
-An isolated Windows copy using mcpp 2026.11.18.1 and GCC 16.2.0 discovered and passed `test_quaternion` in both `dev` and `release` with `mcpp --offline test test_quaternion --profile <profile> --strict --cache local`. Each run completed 780 checks with no failures.
+An isolated Windows checkout using mcpp 2026.11.18.1 and GCC 16.2.0 discovered and passed `test_quaternion` in both `dev` and `release` with `mcpp --offline test test_quaternion --profile <profile> --strict --cache local`. Each run completed 780 checks with no failures.
 
-### 2026-12-10 · Add regressions from the baseline review
+### 2026-12-10 · Add constructor, arithmetic and rotation regressions
 
-The [matrix suite](test_matrix.cpp) checks all three forms of scalar multiplication on a diagonal `uint16_t` matrix with entries 65535. The diagonal must become 1 both in constant evaluation and at runtime. The [constructor checks](test_arithmetic.cpp) reject unknown-bound and short arrays and verify that an explicit pointer still copies each element.
+At `235bbb2` and `3ef65cb`, the [matrix suite](test_matrix.cpp) checked right multiplication and compound scalar multiplication on a `uint16_t` diagonal matrix with each diagonal entry set to 65535. Left multiplication was added [later](#2026-12-17--cross-toolchain-regressions-and-benchmarks). Multiplying by 65535 must yield 1 on the diagonal in both constant evaluation and runtime tests. The [constructor checks](test_arithmetic.cpp) rejected arrays of unknown or insufficient length and verified that the constructor still copied each element when passed an explicit pointer.
 
-The [quaternion suite](test_quaternion.cpp) checks the sign and relative magnitude of rotations by ±2⁻³⁰ radians. It also checks a quarter-turn about (2, 3, −6) against three hand-calculated basis images and verifies the orientation after 128 successive pose updates and normalization. The [inverse suite](test_inverse.cpp) checks a float elimination step whose nonzero product underflows. A successful result must reproduce the representable inverse exactly for this power-of-two input.
+The [quaternion suite](test_quaternion.cpp) checked the sign and relative magnitude of rotations by ±2⁻³⁰ radians. It compared the three basis vectors after a quarter-turn about (2, 3, −6) with hand calculations and verified the orientation after 128 successive pose updates and normalization. The [inverse suite](test_inverse.cpp) covered a float elimination step whose nonzero product underflows. A successful result must reproduce the representable inverse exactly for this power-of-two input.
 
-Random arithmetic, matrix, inverse and DirectXMath checks report the element type, dimension, qualifier, seed, sample number and operands on failure. Deliberately perturbing one coefficient in an isolated test produced a diagnostic identifying the input and the failing coordinate.
+Random arithmetic, matrix, inverse and DirectXMath checks reported the element type, dimension, alignment mode, seed, sample number and operands on failure. Deliberately perturbing one coefficient in an isolated test produced a diagnostic identifying the input and the failing coordinate.
 
-On Windows x64, UCRT64 GCC 16.2 passed all 19 xmake cases and 379,590 checks in both Debug and Release. The matrix suite passed Clang 23.1.5 signed-overflow sanitization. With mcpp 2026.11.18.1 and MSVC 19.51, all ten Release test programs passed 378,614 checks. The MSVC run skipped cases that need a wider `long double`.
+On Windows x64, UCRT64 GCC 16.2 passed all 19 Xmake cases and 379,590 checks in both Debug and Release. The matrix suite passed Clang 23.1.5 signed-overflow sanitization. With mcpp 2026.11.18.1 and MSVC 19.51, all ten Release test programs passed 378,614 checks. The MSVC run skipped cases that need a wider `long double`.
 
 ### 2026-12-10 · Prefer module imports in test cases
 
-All ten test programs use module imports. The numerical suites import the public `m3` API. The comparison controls import `m3.test.checks`, which supplies shared diagnostics and the signal handler for the guard cases. The [GLM](support/glm_reference.cppm) and [DirectXMath](support/directxmath_reference.cppm) modules configure their scalar backends in their global module fragments. Each exposes the native reference operations used by the tests and benchmarks. xmake adds the required modules to each executable. mcpp enables them through the `test-support` feature.
+All ten test programs switched to module imports. The change was committed on 11 December as `3ef65cb`. Numerical suites imported the public `m3` API. The comparator tests imported `m3.test.checks`, which also supplies shared diagnostics and the signal handler for termination tests. The [GLM](support/glm_reference.cppm) and [DirectXMath](support/directxmath_reference.cppm) adapters configured scalar backends in their global module fragments and exposed the reference operations used by tests and benchmarks. Xmake added the required modules to each executable. mcpp enabled them through the `test-support` feature.
 
-With xmake, each executable compiles its own reference module objects. A separate experiment placing the adapters in three shared static-library targets failed to compile `test_reference_checks` on GCC 16.2 with `import 'std' has CRC mismatch`. When a selected xmake target is missing a required header, the adapter reports the checkout command during module scanning. Adding GLM after such an error let the arithmetic target build and run on the next invocation.
+With Xmake, each executable compiled its own reference module objects. A separate experiment placing the adapters in three shared static-library targets failed to compile `test_reference_checks` on GCC 16.2 with `import 'std' has CRC mismatch`. When a selected Xmake target lacked a required header, the adapter reported the checkout command during module scanning. Adding GLM after such an error let the arithmetic target build and run on the next invocation.
 
-On Windows x64, xmake passed all 19 cases with GCC 16.2 Release and Clang 23.1.5/libc++ Debug (379,590 numerical checks each), and with MSVC 19.51 Release (378,614). The [quaternion suite](test_quaternion.cpp) also passed with clang-cl Debug. Each run reported 1,112 checks in the main suite and 20 in the DirectXMath comparison. GCC and MSVC Release ran all 71 two-library and 44 three-library benchmark cases with 64 objects and 1 ms calibration.
+On Windows x64, Xmake passed all 19 cases with GCC 16.2 Release and Clang 23.1.5/libc++ Debug (379,590 numerical checks each), and with MSVC 19.51 Release (378,614). The [quaternion suite](test_quaternion.cpp) also passed with clang-cl Debug. Each quaternion run reported 1,112 checks in the main suite and 20 in the DirectXMath comparison. GCC and MSVC Release ran all 71 two-library and 44 three-library benchmark cases with 64 objects and 1 ms calibration.
 
-With GCC 16.2 Release, both mcpp 2026.11.16.1 and 2026.12.9.1 discovered all ten programs and passed 379,590 checks. On 2026.12.9.1 the guard script verified exit code 2 for each of its three invalid-argument controls and passed all nine signal cases. [Formatting validation](../docs/DEV_HISTORY.md#2026-12-10--follow-up-on-formatting-around-c-module-imports)
+With GCC 16.2 Release, both mcpp 2026.11.16.1 and 2026.12.9.1 discovered all ten programs and passed 379,590 checks. On 2026.12.9.1 the guard script verified exit code 2 for each of its three invalid-argument controls and passed all nine signal cases. See the [module formatting checks](../docs/DEV_HISTORY.md#2026-12-10--follow-up-on-formatting-around-c-module-imports).
 
-mcpp builds the test feature's module interfaces even when running one program. The adapters therefore expose their vendor operations when the headers are available. As at `235bbb2`, a GLM-only checkout ran all 147,336 arithmetic checks, and the comparison controls ran all ten checks without either library. Selecting a suite whose reference library was missing produced a compilation failure. After adding GLM to the previously empty checkout, `mcpp clean` cleared the stale module and the arithmetic checks passed.
+mcpp built the test feature's module interfaces even when running a single program. The adapters exposed vendor operations only when the corresponding headers were available. The module tests reproduced the behavior at `235bbb2`. A GLM-only checkout passed all 147,336 arithmetic checks, and the comparator passed ten checks without either reference library. A suite that needed a missing library failed to compile. After GLM was added, `mcpp clean` cleared the stale module and the arithmetic checks passed.
+
+### 2026-12-17 · Cross-toolchain regressions and benchmarks
+
+#### Inputs and configurations
+
+The [reference scripts](README.md#prepare-references) pinned GLM `6f14f4792a0cde5d0cf2c910506724d61cb95834` and DirectXMath `d9639569f69b0c3557ccfeeccca0c84f251555ab`. The adapters included the project checkouts explicitly to prevent system headers from substituting for a missing checkout. Three offline checkout controls used local Git repositories.
+
+On Windows x64 each full GCC or Clang run completed **380,795 runtime checks**. MSVC completed **379,815** in both Debug and Release. On MSVC, the reference calculations for common math, norms and signed 64-bit ranges skipped 980 checks because `long double` has the same range and precision as `double`. Clang and MSVC skipped an additional compile-time norm check because the required constexpr math support was unavailable. GCC evaluated that check.
+
+| Configuration | Result |
+| --- | --- |
+| Xmake 3.1.3, MSYS2 UCRT64 GCC 16.2.0, Debug and Release | 21/21 in each mode, including 11 child-process guards |
+| Xmake 3.1.3, MSVC 19.52.37032, Release (`/O2 /MD`) | 21/21, including all 11 guards |
+| Xmake 3.1.3, MSVC 19.52.37032, Debug (`/Od /MDd`) | 10/10 regular programs without arguments. To avoid abort dialogs, the [guard run](README.md#xmake) used `/Od /MD` separately and passed 11 guards and 3 regular programs. |
+| mcpp 2026.12.13.2, local GCC 16.2.0, Release, offline | 10/10 default programs, 3/3 invalid-argument controls and 11/11 guards with the same toolchain |
+| Direct C++26 module build, GCC 16.2.0, `-O2 -ffp-contract=off` | 10/10 default programs |
+| Direct C++26 module build, CLANG64 Clang 23.1.5 with libc++, `-O2` | 10/10 with `-ffp-contract=off` and 10/10 with `-mfma -ffp-contract=on` |
+
+The [README example](../README.md#quick-example) built and ran as a separate Xmake application using only `m3/` from the repository. The English and Chinese READMEs and API guides contained 17 distinct complete examples. Each compiled, linked and ran with GCC, Clang and MSVC. The translations shared the same example code.
+
+MSVC reported D9025 on test and benchmark targets because the generated command lines specified `/std:c++20` followed by `/std:c++latest`. The latter took effect. Both Release benchmarks ran all 71 and 44 cases respectively with 64 objects and 1 ms calibration.
+
+The Windows GCC Debug linker conflict was reproducible at `3ef65cb` and in two unrelated translation units importing `std` and using `std::println`. GCC 16.2 emitted duplicate definitions of a libstdc++ formatting constant at `-O0`. The workaround added `-O1` only to test adapter modules in Windows GCC Debug configurations. Library and test program sources retained their Debug options.
+
+#### Contracts and diagnostics
+
+- Constructor tests rejected incompatible pointers for boolean elements. Other cases checked default vector formatting, invalid format specifications and whether changes through the matrix and a borrowed column were visible through both. Matrix tests covered left, right and compound multiplication by 65535 in a narrow integer type.
+- [Child-process tests](README.md#interpreting-guard-results) added typed null pointers and distinguished `std::terminate` from an observed `SIGABRT`. Diagnostic context guards required a live lvalue owner and restored nested descriptions. The integer comparator printed integers directly.
+- Inversion and geometry cases pair analytic values with both ordinary and extreme inputs. The [math history](../m3/math/DEV_HISTORY.md) explains the limits of the selective residual check. Separate Clang and MSVC runs each tested 1.6 million small integer matrices of orders three and four, using repeated rows or columns or sums of two rows or columns. MSVC initially accepted eight singular `double` matrices. After compensating products and sums, the tests rejected all sampled singular matrices on both compilers. [Regression cases](test_inverse.cpp) also verify that an exactly invertible translation at the largest finite `double` still succeeds. These samples do not establish a general error bound.
+
+#### Throughput and precision
+
+The benchmark harness uses a `volatile` function pointer once per batch. Inspection of the GCC and Clang optimized loops confirmed that calls remained inside the timed loops. The [comparison scripts](BENCHMARKS.md) ran 71 two-library cases with 213 samples and 44 three-library cases with 264 samples using 64 objects and 1 ms calibration. These short runs checked the measurement pipeline only. Invalid parameters and existing raw-output paths were rejected before writing, and the scripts rejected incomplete or inconsistent sample sets.
+
+**Refraction.** In a separate experiment on logical CPU 2, each compiler ran 12 alternating samples of 384 batches of 4,096 normalized float vector pairs (MT19937 seed 11111, incident directions facing the interface). Both versions used `-O2 -ffp-contract=off`. The table reports median nanoseconds per direction for a ratio of 1.5. The comparison is against an intermediate implementation computing every float refraction in double.
+
+| Compiler | Always widened | Selective fallback |
+| --- | ---: | ---: |
+| Clang 23.1.5 | 6.15 | 4.70 |
+| GCC 16.2.0 | 6.97 | 4.84 |
+
+Across ratios 0.5, 2/3, 1.5 and 2, no transmission decision differed in this sample. The largest observed Euclidean difference between returned directions was about 8.4 × 10⁻⁷. The widened implementation also has rounding error. Separate critical-angle tests cover adjacent representable ratios.
+
+**Length and projection.** On logical CPU 6, a Clang `-O2` experiment with 4,096 objects, four rounds and seven samples per round compared two arrangements of identical extreme-value handling. With contraction off, extracting the uncommon paths reduced the median of round medians from 1.62 to 0.93 ns for `vec3` length and from 4.25 to 2.85 ns for projective points. The checksums and errors against GLM were unchanged. Timings depend on the generated code and the workload.
+
+**Cross products.** A separate experiment with `-mfma` compared plain subtraction, six `volatile` products and a check for equal rounded products before subtraction. Each variant processed 4,096 pairs of float vectors. Under `-ffp-contract=fast`, all 4,096 parallel pairs produced a spurious nonzero component with plain subtraction on both compilers. Comparing rounded products kept all these normals zero and avoided the six `volatile` stores. With contraction enabled by `-ffp-contract=on`, the comparison variant took 1.23 ns on Clang versus 1.02 ns for plain subtraction and 1.59 ns with `volatile` products. GCC measured 1.20, 1.27 and 1.66 ns respectively. The figures apply only to the tested kernels.
+
+### 2026-12-18 · Inverse dispatch
+
+[Runtime inversion of 4×4 float matrices](../m3/math/DEV_HISTORY.md#2026-12-18--separate-the-optimization-goals-for-matrix-inversion) gained a fast path for `inverse`. The [inversion tests](test_inverse.cpp) checked `inverse` and `try_inverse` independently in all four alignment modes. They covered constant evaluation, projective and affine bottom rows, small translations and an incorrect translation exposed only by the reverse product.
+
+MSVC 19.52 and GCC 16.2 passed all 21 Release tests on Windows x64. Each ran 86,121 inversion checks. Clang 23.1.5 passed the same 86,121 checks with floating-point contraction both off and on. These checks require no extra precision from `long double`.
+
+#### Cost of the fast path and fallback
+
+A local benchmark compared the previous wrapper around `try_inverse` with the new `inverse` in one executable. The wrapper reproduced the outputs saved before the change for all 21 input sets. The process ran on logical CPU 2 of an i9-13980HX with MSVC `/O2` or GCC `-O2 -ffp-contract=off`. Each case used 4,096 inputs and 24 samples over six rounds with alternating call order. One call through a `volatile` function pointer processed each batch. Timing included output stores and excluded input generation and validation.
+
+Times are median nanoseconds per 4×4 float matrix. A separate run counted two-sided residual checks and fallbacks to the checked algorithm. A candidate that failed a residual check contributed to both counts.
+
+| Input | MSVC before | MSVC after | GCC before | GCC after | Rechecks | Fallbacks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Translation, rotation and scale (TRS) | 130.38 | 32.74 | 118.37 | 40.86 | 0 | 0 |
+| TRS with translations up to ±10⁴ | 210.74 | 53.09 | 171.01 | 58.76 | 4,096 | 0 |
+| View-projection | 156.78 | 32.39 | 140.58 | 42.56 | 0 | 0 |
+| Mixed transforms | 170.65 | 42.60 | 146.22 | 50.49 | 1,323 | 128 |
+| Strict diagonal dominance | 136.49 | 32.27 | 120.14 | 32.54 | 0 | 0 |
+| Near-singular linear blocks | 116.26 | 130.18 | 104.12 | 117.46 | 0 | 4,096 |
+| TRS with translations up to ±10⁶ | 208.41 | 53.00 | 170.14 | 58.94 | 4,096 | 0 |
+| TRS with translations up to ±10⁷ | 205.39 | 79.24 | 167.69 | 79.88 | 4,096 | 507 |
+| TRS with translations up to ±10⁸ | 152.67 | 192.45 | 134.50 | 174.76 | 4,096 | 4,051 |
+
+The first two TRS sets shared rotations and scale factors in [0.5, 2). Translation components ranged over [−10, 10) and [−10,000, 10,000), respectively. The last three sets increased only the translation. The mixed set contained 1,323 matrices from each of the first two sets, 1,322 view-projection matrices and 128 near-singular matrices. Near-singular inputs combined two rotations with scales (1, 10⁻³, 10⁻⁵).
+
+All 4,096 near-singular inputs fell back and produced bitwise identical results to the old implementation. At ±10⁸, 4,051 of 4,096 inputs fell back and the new implementation took 26–30% longer. Two additional groups of 4,096 singular matrices with dependent columns produced no finite inverses. These samples do not establish a general guarantee of singularity detection.
+
+#### Matrix and point errors
+
+An integer reference computed the relative error `‖X − A⁻¹‖∞ / ‖A⁻¹‖∞` from the stored binary values of `A`. The matrix infinity norm is the largest sum of absolute values in any row. The 99th percentile rose from 1.96 × 10⁻⁷ to 1.98 × 10⁻⁷ for translations up to ±10⁴ and from 1.43 × 10⁻⁷ to 2.62 × 10⁻⁷ for strictly diagonally dominant matrices.
+
+Transforming the eight corners of a cube and applying the inverse gave 32,768 point round trips for translations up to ±10⁴. The 99th percentile of the Euclidean distance to the original point fell from 0.00221 to 0.00200. Large translations can already lose local detail in the forward transform.
+
+At ±10⁷ the number of finite inverses rose from 3,595 to 4,002. At ±10⁸ it rose from 44 to 75. Both residual norms were below one for all 407 and 31 additional results, respectively. For those additional results alone the 99th percentile of point error was 1.5 and 4.36, respectively. Success can differ between the two APIs on extreme inputs.
+
+#### Three-library comparison
+
+The [Release benchmark](benchmark_threeway.cpp) ran 44 cases per compiler on logical CPU 2 with 4,096 objects per batch, 12 samples per case and a 7 ms calibration target. It used the scalar backends of GLM 1.1.0 and DirectXMath 322. The table reports `mat4/inverse` in nanoseconds per strictly diagonally dominant matrix. GCC used the project's Release optimization level of `-O3`. Its timings cannot be compared directly with the `-O2` measurements above.
+
+| Compiler | M3 | GLM | DirectXMath |
+| --- | ---: | ---: | ---: |
+| MSVC `/O2` | 32.76 | 12.50 | 22.04 |
+| GCC `-O3` | 26.35 | 5.78 | 13.01 |

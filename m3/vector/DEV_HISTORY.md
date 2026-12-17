@@ -1,36 +1,47 @@
 # Vector Development History
 
+[简体中文](DEV_HISTORY.zh-CN.md) · [Project history](../../docs/DEV_HISTORY.md) · [Types, access and lifetime](../../docs/api/types.md) · [Vector operations](../../docs/api/vector.md)
+
 ## Key changes
 
 ### 2026-05-12 · Introduce layered vector types
 
-Introduced layered vector types to accommodate future SIMD extensions. The design was still in development and awaited validation at the time.
+The initial design separated the vector interface from storage to leave room for possible SIMD implementations.
 
 ### 2026-06-01 to 2026-06-07 · Construction, layout, and bounds checks
 
-- Added a compile-time diagnostic for construction across dimensions and added tuple protocol support. Changed the default qualifier from `aligned_high` to `aligned_none` so the default layout uses the element type’s natural alignment.
-- Added explicit bounds checks to protect accesses at runtime when Contracts are disabled or ignored. UBSan builds under GCC 16.1.0 caught an out-of-bounds access at `[[assume]]`. Moving the explicit check ahead of `[[assume]]` makes an invalid access reach `std::abort()` first.
+In a bounds test with GCC 16.1.0, UBSan reported a violated `[[assume]]` before the runtime guard could handle an invalid index. Moving the guard ahead of the assumption made the invalid index reach `std::abort()` first. The [current subscript operator](vector_base.cppm) checks the index explicitly and no longer uses `[[assume]]`.
+
+The vector type gained support for structured bindings and a diagnostic for construction from a vector of a different dimension. The default qualifier changed from `aligned_high` to `aligned_none`, giving vectors the natural alignment of their element type.
 
 ### 2026-06-19 to 2026-07-10 · Move storage and add GLSL-style aliases
 
-Moved `VectorStorage` to `vector` so the vector types and their storage are maintained together. Added GLSL-style floating-point aliases `vec2`, `vec3`, and `vec4` and integer aliases `ivec2`, `ivec3`, and `ivec4`. See the [rationale for moving storage](../detail/DEV_HISTORY.md#2026-06-19--move-storage-to-its-owning-types).
+[Moving storage](../detail/DEV_HISTORY.md#2026-06-19--move-storage-to-its-owning-types) put `VectorStorage` in the vector module. GLSL-style aliases `vec2`, `vec3`, `vec4` and `ivec2`, `ivec3`, `ivec4` were added for `float` and `int` vectors.
 
 ### 2026-11-09 · Direct output and compound assignment
 
-Added `*_into` operations that write directly to the output object's active components to reduce the cost of returning a temporary vector. Compound assignment with two vectors reuses the corresponding output operation. Compound assignment with a scalar on the right reuses the shared scalar helper. See the [arithmetic implementation](operators.cppm) and [direct output helpers](../detail/DEV_HISTORY.md#2026-11-09--direct-output-helpers-and-division-checks).
+A local analysis dated 2026-10-28 examined batched addition of aligned three-component `float` vectors in a GCC 16.2 Release build. The notes describe stack temporaries, padding handling and whole-object copies in the assembly. They report lower time per object with direct component writes for that workload. The original report is missing from the repository, as are the workload and configuration of an earlier GLM comparison. Neither record provides a reproducible performance baseline.
 
-The maintainer recalls that M3Lib took about 20 times as long as GLM in an early vector operation comparison. The test case and configuration have yet to be recorded. A separate local performance analysis on 2026-10-28 using GCC 16.2 in Release mode found stack temporaries, padding handling, and whole-object copies in the assembly for batched addition of aligned `float` vec3 values. For the same aligned type, writing components directly reduced the time per object in that test. The original analysis report is absent from the current checkout.
+The `*_into` operations allowed callers to supply a destination and wrote only the vector's components. Compound assignment reused the [output helpers](../detail/DEV_HISTORY.md#2026-11-09--direct-output-helpers-and-division-checks). In December, [checked integer division](../detail/DEV_HISTORY.md#2026-12-09--separate-integer-and-floating-point-division) began deferring output until all quotients succeeded.
 
 ### 2026-11-15 · Resolve scalar and pointer constructor ambiguity
 
-Constrained vector pointer constructors to pointer types convertible to `const T*`. Integer zero now selects the scalar constructor, so expressions such as `Vec<3, float>{0}` are unambiguous. Arrays, `T*`, and `const T*` remain accepted; objects that only provide a user-defined conversion to a pointer no longer match. See the [vector constructors](vec.cppm) and [constructor regression tests](../../tests/test_arithmetic.cpp).
+The pointer overload began requiring a pointer type convertible to `const T*`. This let `Vec<3, float>{0}` select scalar construction and excluded objects offering only a user-defined pointer conversion. The [Boolean scalar overload](#2026-12-17--reject-pointer-values-as-boolean-components) needed a separate fix.
 
-Corrected the generic `Vec` base class alias to refer directly to `VectorBase<L, T, Q>`, resolving the MSVC compilation error. Construction across dimensions remains deleted; the deletion message is retained as a comment alongside the ordinary `= delete` declaration. See the [base class](vector_base.cppm).
+The generic base alias was corrected to `VectorBase<L, T, Q>` for MSVC. The cross-dimension constructor kept its `= delete` declaration.
 
 ### 2026-11-21 · Retain array storage and writable component aliases
 
-The review considered `std::variant` for coordinate, color, and texture names and retained the existing `std::array<T, L>` with named accessors. On a mutable vector, writing `v.r()` changes the same scalar read by `v.x()`, `v.s()`, and `v[0]`. All names are valid at the same time. A variant would track an active alternative that has no meaning for this operation. [Vector storage](vector_storage.cppm) · [Component accessors](vec.cppm)
+Coordinate, color and texture names refer to the same elements. A write through `v.r()` is visible through `v.x()`, `v.s()` and `v[0]`. The design retained [array storage](vector_storage.cppm) and [named accessors](vec.cppm) so that all naming conventions stay usable at once. A `std::variant` would have only one active alternative at a time.
 
 ### 2026-12-09 · Preserve component aliases and bound vector borrows
 
-Lvalue accessors return references. Temporary vector subscripts and named accessors return values, and `value_ptr()` requires an lvalue owner. Structured bindings retain the tuple protocol. C-array and fixed-extent span constructors validate the input extent at compile time. The vector formatter is visible to importers and participates for element types formattable as `char`. [Vector access and constructors](../../docs/API.md#types-access-and-lifetime)
+Subscripts and named accessors kept references for lvalues and began returning copies for rvalues. `value_ptr()` became available only on lvalues. Constructors for arrays of known bound and fixed-extent `std::span` arguments check the size at compile time. The vector module also began exporting the tuple and `std::formatter` specializations. Formatting requires `std::formattable<T, char>`.
+
+### 2026-12-10 · Reject arrays of unknown bound
+
+The [constructors](vector_base.cppm) explicitly reject arrays of unknown bound because their length cannot be checked at compile time. The pointer overload still requires the caller to provide at least `L` elements.
+
+### 2026-12-17 · Reject pointer values as Boolean components
+
+When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vector_base.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The [component constructors](vec.cppm) also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/test_arithmetic.cpp).

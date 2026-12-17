@@ -1,7 +1,9 @@
 module;
 
 // MinGW also ships a partial DirectXMath.h without the vector implementation.
-#if __has_include(<DirectXMath.h>) && __has_include(<DirectXMathVector.inl>)
+#if __has_include("../third_party/DirectXMath/Inc/DirectXMath.h") &&           \
+                  __has_include(                                               \
+                      "../third_party/DirectXMath/Inc/DirectXMathVector.inl")
 #define M3_TEST_HAS_DIRECTXMATH
 // Include standard headers before the SAL annotations in DirectXMath.
 #include <algorithm>
@@ -12,7 +14,7 @@ module;
 #ifndef _XM_NO_INTRINSICS_
 #define _XM_NO_INTRINSICS_
 #endif
-#include <DirectXMath.h>
+#include "../third_party/DirectXMath/Inc/DirectXMath.h"
 #elif !defined(MCPP_FEATURE_TEST_SUPPORT)
 #error                                                                         \
     "DirectXMath is required for this target. Run python tests/clone_directxmath.py."
@@ -26,8 +28,9 @@ export import m3.test.checks;
 
 #ifdef M3_TEST_HAS_DIRECTXMATH
 export namespace test::dx_ref {
+
 inline constexpr int version = DIRECTX_MATH_VERSION;
-inline constexpr float half_pi = DirectX::XM_PIDIV2;
+inline constexpr float half_pi = std::numbers::pi_v<float> / 2;
 
 using DirectX::XMMATRIX;
 using DirectX::XMMatrixInverse;
@@ -68,10 +71,13 @@ using DirectX::XMVectorSetZ;
 using DirectX::XMVectorSplatX;
 using DirectX::XMVectorSqrt;
 using DirectX::XMVectorSubtract;
+
 } // namespace test::dx_ref
 
 export namespace test::directx {
+
 using Q = m3::Qualifier;
+
 template <int L, Q Qualifier>
 DirectX::XMVECTOR as_dx(const m3::Vec<L, float, Qualifier> &v) {
   DirectX::XMFLOAT4 storage{};
@@ -116,11 +122,13 @@ struct Runner : ScalarChecks {
               std::format("{}[{}][{}]", name, column, row));
   }
 
+  [[nodiscard]]
   int finish() const {
     return ScalarChecks::finish(
         "DirectXMath reference",
         std::format("version {}; scalar", dx_ref::version));
   }
 };
+
 } // namespace test::directx
 #endif

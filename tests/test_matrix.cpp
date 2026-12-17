@@ -3,6 +3,7 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 test::Runner runner;
 using test::Q;
 
@@ -12,7 +13,8 @@ concept MatrixDivision = requires(const M &a, const M &b) { a / b; };
 template <typename M>
 concept MatrixDivisionAssignment = requires(M &a, const M &b) { a /= b; };
 
-template <typename T, Q Qualifier> constexpr bool matrix_api() {
+template <typename T, Q Qualifier>
+constexpr bool matrix_api() {
   using M = m3::Mat3<T, Qualifier>;
   using Result = std::expected<M, m3::DivideError>;
   static_assert(!MatrixDivision<M>);
@@ -56,7 +58,8 @@ constexpr m3::Mat2<int> constant_product() {
   return a * b;
 }
 
-template <typename T> constexpr bool cancelling_products() {
+template <typename T>
+constexpr bool cancelling_products() {
   const T large = std::numeric_limits<T>::max();
   const m3::Vec<3, T> row{large, T{2}, large};
   const m3::Vec<3, T> column{T{2}, T{1}, T{-2}};
@@ -80,9 +83,10 @@ constexpr bool narrow_scalar_products(std::uint16_t factor) {
   using M = m3::Mat2<std::uint16_t>;
   constexpr M expected{std::uint16_t{1}};
   M matrix{std::uint16_t{65535}};
+  const auto left = factor * matrix;
   const auto product = matrix * factor;
   matrix *= factor;
-  return product == expected && matrix == expected;
+  return left == expected && product == expected && matrix == expected;
 }
 
 static_assert(narrow_scalar_products(65535));
@@ -100,7 +104,8 @@ constexpr auto constant_components() {
   return std::array{m3::component_multiply(a, b), m3::component_divide(a, b)};
 }
 
-template <int N, typename T, Q Qualifier> void products() {
+template <int N, typename T, Q Qualifier>
+void products() {
   using G = test::GMat<N, T>;
   constexpr auto seed = 0x4d334cU + N;
   std::mt19937 generator{seed};
@@ -148,7 +153,8 @@ template <int N, typename T, Q Qualifier> void products() {
   }
 }
 
-template <typename T, Q Qualifier> void transforms() {
+template <typename T, Q Qualifier>
+void transforms() {
   test::GMat<4, T> translation{T{1}}, scale{T{1}};
   translation[3] = test::GVec<4, T>{T{10}, T{20}, T{30}, T{1}};
   scale[0][0] = T{2};
@@ -174,7 +180,8 @@ template <typename T, Q Qualifier> void transforms() {
       "composed direction transform");
 }
 
-template <typename T, Q Qualifier> void type() {
+template <typename T, Q Qualifier>
+void type() {
   static_assert(matrix_api<T, Qualifier>());
   products<2, T, Qualifier>();
   products<3, T, Qualifier>();
@@ -182,11 +189,14 @@ template <typename T, Q Qualifier> void type() {
   if constexpr (std::is_floating_point_v<T>)
     transforms<T, Qualifier>();
 }
-template <Q Qualifier> void qualifier() {
+
+template <Q Qualifier>
+void qualifier() {
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();
 }
+
 } // namespace
 
 int main() {

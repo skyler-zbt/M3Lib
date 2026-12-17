@@ -3,6 +3,8 @@
 param(
     [string]$Mcpp = 'mcpp',
     [string]$Profile = 'dev',
+    [string]$Toolchain = $env:MCPP_TOOLCHAIN,
+    [switch]$Offline,
     [string]$OutputDirectory = 'build/mcpp-validation/guards',
     [ValidateRange(1, 3600)][int]$GuardTimeoutSeconds = 30,
     [ValidateRange(1, 7200)][int]$LaunchTimeoutSeconds = 300
@@ -119,13 +121,17 @@ if ('test-launch' -notin $guardProtocol.features -or $guardProtocol.kinds.'mcpp.
     throw 'mcpp must advertise test-launch and mcpp.launch version 1 (2026.10.31.2 or later).'
 }
 
+$guardOptions = @('--profile', $Profile, '--strict', '--print-launch')
+if ($Toolchain) { $guardOptions += @('--toolchain', $Toolchain) }
+if ($Offline) { $guardOptions += '--offline' }
 $guardLaunches = @{}
+$guardBuilds = @{}
 $guardTests = @('test_arithmetic', 'test_common_math', 'test_division_output')
 foreach ($guardTest in $guardTests) {
     # --print-launch may build. Run the normal mcpp test command first when a
     # separate build/test validation log is required.
     $guardLaunchResult = Invoke-GuardProcess `
-        -Argv @($guardMcpp, 'test', $guardTest, '--profile', $Profile, '--strict', '--print-launch') `
+        -Argv (@($guardMcpp, 'test', $guardTest) + $guardOptions) `
         -WorkingDirectory $guardRoot -TimeoutSeconds $LaunchTimeoutSeconds -LogStem "$guardTest-launch"
     $guardLaunchDocument = Read-GuardDocument -Result $guardLaunchResult -Kind 'mcpp.launch'
     $guardLaunch = $guardLaunchDocument.data
@@ -136,6 +142,13 @@ foreach ($guardTest in $guardTests) {
         throw "Test executable is missing: $($guardLaunch.argv[0])"
     }
     $guardLaunches[$guardTest] = $guardLaunch
+    $guardBuilds[$guardTest] = [pscustomobject]@{
+        executable = $guardLaunch.argv[0]
+        configuration = $guardLaunch.configuration
+        compilerLog = "$guardTest-launch.stderr.log"
+        toolchainReport = @($guardLaunchResult.stderr -split '\r?\n' |
+            Where-Object { $_ -match 'Using toolchain|^\s*Target\s' } | Select-Object -Unique)
+    }
 }
 
 $guardCases = [Collections.Generic.List[object]]::new()
@@ -147,7 +160,7 @@ foreach ($guardName in @('scalar-clamp-reversed', 'vector-clamp-reversed', 'scal
         name = "common-$guardName"; test = 'test_common_math'; arguments = @("--$guardName")
     })
 }
-foreach ($guardName in @('vector-bounds', 'matrix-column-bounds', 'matrix-row-bounds', 'vector-negate-min')) {
+foreach ($guardName in @('vector-null', 'matrix-null', 'vector-bounds', 'matrix-column-bounds', 'matrix-row-bounds', 'vector-negate-min')) {
     $guardCases.Add([pscustomobject]@{
         name = "division-policy-$guardName"; test = 'test_division_output'; arguments = @('--policy', $guardName)
     })
@@ -196,6 +209,10 @@ if (@($guardControls | Where-Object { -not $_.passed }).Count -eq 0) {
 $guardSummary = [pscustomobject]@{
     profile = $Profile
     mcpp = $guardMcpp
+    launchOptions = $guardOptions
+    builds = $guardBuilds
+    toolchain = $Toolchain
+    offlineEnvironment = $env:MCPP_OFFLINE
     mcppVersion = $guardProtocol.mcpp.version
     expectedGuardCount = $guardCases.Count
     runGuardCount = $guardResults.Count

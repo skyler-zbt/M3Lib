@@ -1,4 +1,3 @@
-
 export module m3.math;
 
 export import :vector;

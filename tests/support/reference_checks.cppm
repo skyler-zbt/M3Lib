@@ -7,6 +7,7 @@ import std;
 import m3;
 
 export namespace test {
+
 template <typename T>
 std::string case_type(int dimension, m3::Qualifier qualifier) {
   constexpr std::array qualifiers{"aligned_none", "aligned_low",
@@ -26,14 +27,18 @@ std::string case_type(int dimension, m3::Qualifier qualifier) {
 
 // Each fixture runs in its own process. Only SIGABRT indicates that the
 // precondition fired; falling through, an unknown option or a crash must fail.
-template <typename F> int expect_abort(F fixture) {
-  if (::signal(SIGABRT, [](int) { std::_Exit(0); }) == SIG_ERR)
+template <typename F>
+[[nodiscard]]
+int expect_abort(F fixture) {
+  std::set_terminate([] [[noreturn]] { std::_Exit(3); });
+  if (::signal(SIGABRT, [] [[noreturn]] (int) { std::_Exit(0); }) == SIG_ERR)
     return 1;
   fixture();
   return 1;
 }
 
 template <typename Actual, typename Expected>
+[[nodiscard]]
 bool scalar_matches(Actual actual, Expected expected, bool signed_zero,
                     bool relative_only) {
   if constexpr (std::is_integral_v<Actual> && std::is_integral_v<Expected>)
@@ -65,7 +70,12 @@ struct ScalarChecks {
     Context(std::string &current, std::string description)
         : m_current(current),
           m_previous(std::exchange(current, std::move(description))) {}
+
     Context(const Context &) = delete;
+    Context(Context &&) = delete;
+    Context &operator=(const Context &) = delete;
+    Context &operator=(Context &&) = delete;
+
     ~Context() { m_current = std::move(m_previous); }
 
   private:
@@ -73,7 +83,8 @@ struct ScalarChecks {
     std::string m_previous;
   };
 
-  [[nodiscard]] Context with_context(std::string description) {
+  [[nodiscard]]
+  Context with_context(std::string description) & {
     return Context{m_context, std::move(description)};
   }
 
@@ -81,14 +92,13 @@ struct ScalarChecks {
   void check(Actual actual, Expected expected, std::string_view name,
              bool signed_zero = false, bool relative_only = false) {
     ++checks;
-    const long double a = static_cast<long double>(actual);
-    const long double e = static_cast<long double>(expected);
     if (scalar_matches(actual, expected, signed_zero, relative_only))
       return;
     ++failures;
-    if (failures <= 20)
-      std::println(std::cerr, "{}: reference={}, M3={}{}{}", name, e, a,
-                   m_context.empty() ? "" : " | ", m_context);
+    if (failures <= 20) {
+      std::println(std::cerr, "{}: reference={}, M3={}{}{}", name, +expected,
+                   +actual, m_context.empty() ? "" : " | ", m_context);
+    }
   }
 
   template <typename Actual, typename Expected>
@@ -99,6 +109,8 @@ struct ScalarChecks {
   void truth(bool condition, std::string_view name) {
     check(condition, true, name);
   }
+
+  [[nodiscard]]
   int finish(std::string_view name, std::string_view reference) const {
     std::println("{} ({}): {} checks, {} failures", name, reference, checks,
                  failures);
@@ -108,4 +120,5 @@ struct ScalarChecks {
 private:
   std::string m_context;
 };
+
 } // namespace test

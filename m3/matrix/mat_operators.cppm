@@ -1,11 +1,9 @@
-
 export module m3.matrix:operators;
 
 import std;
 
 export import m3.division;
 import m3.detail;
-import m3.matrix.base;
 import m3.matrix.mat;
 import m3.vector;
 
@@ -49,6 +47,7 @@ constexpr Mat<C, R, T, Q> mat_scalar_right(const Mat<C, R, T, Q> &a, T s) {
 }
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q, typename DivisorAt>
+[[nodiscard]]
 constexpr std::expected<Mat<C, R, T, Q>, DivideError>
 try_divide_columns(const Mat<C, R, T, Q> &a, DivisorAt divisor_at) noexcept {
   Mat<C, R, T, Q> result;
@@ -110,18 +109,20 @@ constexpr Mat<C, R, T, Q> component_divide(const Mat<C, R, T, Q> &a,
 }
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q>
-[[nodiscard]] constexpr std::expected<Mat<C, R, T, Q>, DivideError>
+[[nodiscard]]
+constexpr std::expected<Mat<C, R, T, Q>, DivideError>
 try_component_divide(const Mat<C, R, T, Q> &a,
                      const Mat<C, R, T, Q> &b) noexcept {
   return detail::try_divide_columns(
-      a, [&](std::size_t c) -> const auto & { return b[c]; });
+      a, [&b](std::size_t c) noexcept -> const auto & { return b[c]; });
 }
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q>
-[[nodiscard]] constexpr std::expected<Mat<C, R, T, Q>, DivideError>
+[[nodiscard]]
+constexpr std::expected<Mat<C, R, T, Q>, DivideError>
 try_divide(const Mat<C, R, T, Q> &a, T divisor) noexcept {
-  return detail::try_divide_columns(a,
-                                    [divisor](std::size_t) { return divisor; });
+  return detail::try_divide_columns(
+      a, [divisor](std::size_t) noexcept { return divisor; });
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>

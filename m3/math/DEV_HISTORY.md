@@ -1,39 +1,78 @@
-# Math Development History
+# Math development history
 
-## Key changes
+[简体中文](DEV_HISTORY.zh-CN.md) · [API reference](../../docs/API.md) · [Project history](../../docs/DEV_HISTORY.md)
 
-### 2026-06-01 to 2026-07-10 · Split and expand math functions
+## 2026-06-01 to 2026-07-10 · Split and expand math functions
 
-- Split the single-file math module into `vector` and `common` partitions and added vector geometry and common math functions.
-- Expanded the GLSL-style common functions. `mod` computes the remainder using a quotient rounded toward negative infinity. Added trigonometric, exponential, point transformation, and direction transformation functions. The vector overloads reuse the existing component-wise helpers.
+The first module split separated geometry from common math functions. Later additions included trigonometric and exponential functions and transformations of points and directions. Component-wise vector functions follow the scalar rules, including rounding the quotient down in `mod`.
 
-### 2026-11-09 · Correct intermediate calculations for extreme inputs
+## 2026-11-09 · Correct intermediate calculations for extreme inputs
 
-- `length` converts integer components to the floating-point result type before squaring. The floating-point path uses `hypot` when a direct sum of squares is unsuitable, reducing precision loss from intermediate overflow or underflow. For integer inputs, `distance` computes the unsigned magnitude of each difference before converting to floating point. This preserves the difference between adjacent large integers that would round to the same value if converted first. `normalize` scales components before computing the normalized result on the extreme-value path. See the [geometry implementation](vector_math.cppm) and [extreme-value tests](../../tests/test_geometry.cpp).
-- `smoothstep` handles interval endpoints first. When the interval is too wide, it halves the values before subtracting. Scalar and vector `mod` share the same implementation for extreme values. See the [common math implementation](common.cppm) and [extreme-value tests](../../tests/test_common_math.cpp).
+- Integer `length` widens components before squaring. Integer `distance` computes the difference in unsigned arithmetic before conversion so that adjacent large integers stay distinct.
+- The floating-point fallback for `length` originally used repeated calls to `hypot`. [The December 17 change](#2026-12-17--stabilize-floating-point-geometry) revised the handling of finite vectors. `normalize` already scaled the components to avoid an unrepresentable norm.
+- `smoothstep` checks endpoints first. When the interval width risks overflowing the component type, it halves the input and both endpoints before subtracting. Scalar and vector `mod` share a fallback for extreme inputs.
 
-### 2026-11-09 · Floating-point square matrix inversion
+## 2026-11-09 · Floating-point square matrix inversion
 
-`inverse` uses Gauss–Jordan elimination with partial pivoting and fixed-size scratch storage. It terminates on a zero pivot or a detected non-finite computation. Tests compare against GLM, check residuals against the identity for both multiplication orders, exercise row swaps during pivoting and compile-time calls, and verify termination in a separate process. The maintainer still needs to confirm the rationale for the algorithm and whether termination should be a long-term API guarantee. See the [matrix interface changes](../matrix/DEV_HISTORY.md#2026-11-09--separate-linear-algebra-and-component-wise-operations).
+The original Gauss–Jordan implementation used partial pivoting and fixed-size storage. It terminated the process on a zero pivot, non-finite input or a non-finite intermediate result. [The December 9 change](#2026-12-09--add-checked-inverse-and-fix-arithmetic-range-errors) replaced that failure policy.
 
-### 2026-11-21 · Plan a recoverable matrix inverse
+## 2026-11-21 · Plan a recoverable matrix inverse
 
-The review retained `inverse` as the value-returning entry point and selected a checked companion for callers that need to recover, provisionally named `try_inverse`. For example, an editor can skip picking an object with a zero scale and continue testing the other objects. The proposed `std::expected` result distinguishes a zero pivot from non-finite input or an intermediate value outside the representable range. An intermediate overflow alone does not establish that the input matrix is singular. The proposed API directs callers that need a success or failure indication to the checked entry point. [Current inversion implementation](matrix_math.cppm)
+When picking objects in an editor, a caller may want to skip an object with zero scale and continue the search. The proposed `std::expected` interface distinguished non-finite input, a zero pivot and a range failure. Overflow alone cannot establish singularity.
 
-The review also proposed `std::optional` for a separate projection function when the caller only needs to know whether a finite projected point exists. Today `transform_point` returns the unscaled xyz components when the homogeneous w is zero. This proposal would give callers a way to detect that case. [Point transformation](transform.cppm)
+The proposal also specified quiet NaNs in **every** element on failure of the value-returning function. Passing a NaN to the [scalar matrix constructor](../matrix/matrix_base.cppm) would leave zeros off the diagonal, which could be mistaken for valid coefficients.
 
-The maintainer selected a matrix filled with quiet NaNs as the return value for every detected failure of ordinary `inverse`. The implementation must fill every element, including off-diagonal entries. The scalar constructor `Mat{nan}` puts its argument on the diagonal and fills the other entries with zero. Regression tests should inspect every element of a failed result, check residuals on successful inversions, and use the checked entry point to verify the error reason. [Matrix scalar constructor](../matrix/matrix_base.cppm)
+A Windows x64 experiment used GCC 16.2, `float` and `-O2 -fno-fast-math -ffp-contract=off`. Scalar GLM and both scalar and SSE2 DirectXMath produced 16 NaNs for the zero 4×4 matrix. For `diag(0, 1, 1, 1)`, each produced one infinity and 15 NaNs. The [failure tests](../../tests/test_inverse.cpp) check M3Lib's own policy. For comparison, see [GLM's implementation](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/detail/func_matrix.inl#L388-L445) and [XMMatrixInverse](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmmatrixinverse).
 
-The two comparison libraries illustrate why tests must use the M3Lib contract as their oracle for failures. On Windows x64 with GCC 16.2, `float`, and `-O2 -fno-fast-math -ffp-contract=off`, scalar GLM and both scalar and SSE2 DirectXMath returned 16 NaNs for the zero 4×4 matrix. For `diag(0, 1, 1, 1)`, each returned one infinity and 15 NaNs. [GLM 4×4 inverse](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/detail/func_matrix.inl#L388-L445) · [DirectXMath documentation](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmmatrixinverse)
+## 2026-11-21 · Checked projection proposal
 
-### 2026-11-21 · Keep integer dot products and define signed input ranges
+A proposed projection function would return `std::optional` for callers that only need to know whether a finite projected point exists. The proposal remains unimplemented. [`transform_point`](transform.cppm) returns the unscaled transformed xyz coordinates when the homogeneous coordinate w is zero.
 
-The maintainer chose to keep the integer `dot` overload and document its supported input range. The first repair will address cancellation cases where an intermediate sum or product would overflow even though the final answer fits. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` must yield `2` without evaluating the overflowing signed sum `M + 2`. The repair must validate the supported range against an exact reference. [Dot product](vector_math.cppm)
+## 2026-11-21 · Keep integer dot products and define signed input ranges
 
-For same-type signed `abs` and unary negation, the planned precondition excludes the minimum value of the result type, whose positive magnitude is unrepresentable. A separately named operation returning an unsigned magnitude can be considered when a caller needs the full range. [Absolute value](common.cppm) · [Vector negation](../vector/operators.cppm)
+Intermediate terms in an integer dot product can cancel even when a partial sum overflows. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` is 2 even though `M + 2` exceeds the range of `int`. Same-type signed `abs` and unary negation exclude the minimum signed value because its positive magnitude cannot fit.
 
-### 2026-12-09 · Add checked inverse and fix arithmetic range errors
+## 2026-12-09 · Add checked inverse and fix arithmetic range errors
 
-`try_inverse` reports a non-finite input, a zero pivot or a detected range failure. On a range failure, it can retry with a power-of-two factor per input column. If the working matrix is `A * D`, the original inverse is `D * inverse(A * D)`. This addresses both extreme uniform scales and a tiny coefficient divided by a pivot from a much larger column. Ordinary `inverse` fills every entry with quiet NaN on a detected failure.
+[`try_inverse`](matrix_math.cppm) initially reported three errors, `non_finite_input`, `zero_pivot` and `out_of_range`. Only a range failure can trigger a retry with a separate power-of-two scale for each column. For a diagonal scaling matrix D, the original inverse is `D * inverse(A * D)`. The value-returning `inverse` adopted the all-NaN failure result.
 
-Integer dot products, cross products and matrix products use unsigned intermediates so cancellation can produce a representable signed result. Vector interpolation shares the scalar implementation. The same-type signed `abs` checks its minimum input through the negation helper. Scalar and vector `clamp` handle reversed bounds consistently. See [numerical domains](../../docs/API.md#numerical-domains).
+Integer dot, cross and matrix products began using unsigned intermediates to preserve cancellation. Scalar and vector interpolation began sharing one implementation. Signed `abs` uses the negation guard, and both `clamp` overloads handle reversed bounds consistently.
+
+## 2026-12-17 · Recheck matrix inverses after cancellation
+
+Rounding during pivot row normalization can produce a nonzero pivot for exactly dependent rows. Even a one-sided identity check can pass. A second elimination using cross multiplication still missed dependent rows with large integer coefficients.
+
+For an N×N input A and candidate inverse X, `N² max|Aij| max|Xij|` bounds the product of their infinity norms. When this bound times machine epsilon reaches one, [the elimination routine](matrix_math.cppm) checks both `I - AX` and `I - XA`. Large translations alone can trigger the check. A non-finite residual or an infinity norm of at least one in either order gives the new error `unreliable_result`. In exact arithmetic a norm below one would imply invertibility. Rounding and selective checking limit what success can guarantee.
+
+The residual calculation uses `double` for `float`, since binary64 holds exact products of binary32 coefficients. Other types use `long double`. On MSVC 19.52, both `long double` and `double` have 53 significand bits. Product and sum rounding hid exact dependencies in eight [sampled matrices](../../tests/DEV_HISTORY.md#2026-12-17--cross-toolchain-regressions-and-benchmarks). When the accumulator offers no extra precision, the residual calculation compensates summation errors and recovers product errors. It uses `std::fma` at runtime and splits the operands during constant evaluation because support for constant evaluation of `std::fma` varied across the tested standard libraries. Compensation leaves the elimination, the trigger and the tolerance unchanged.
+
+A nonzero subnormal quotient or product can lose precision before later elimination amplifies the error. For subnormal quotients in the left half of the augmented matrix and subnormal products below the pivot row, the routine checks whether reversing the operation recovers the original coefficient. A failed check reports a range error and can trigger the scaled retry. [Tests](../../tests/test_inverse.cpp) check the analytical inverse and both multiplication orders for unequal column scales, as well as dependent rows and columns and a one-ULP separation.
+
+Separate Clang and MSVC runs each enumerated all 1,185,921 two-by-two matrices with integer entries from −16 to 16. For both `float` and `double`, the result status agreed with the exact integer determinant on every input, including all 10,881 singular matrices. This finite grid cannot establish complete singularity detection.
+
+## 2026-12-17 · Stabilize floating-point geometry
+
+- [Common math](common.cppm) rounds the product before subtraction in `mod`, and [geometry](vector_math.cppm) compares the two rounded products before subtraction in `cross`. Fusing a multiplication with the subtraction had changed the `float` result of `mod(2²⁵, 3)` from zero to −1 and produced a nonzero normal for parallel vectors. The `fmod` fallback includes the rounded overflow boundary. For equal finite endpoints and a finite interpolation factor, `mix` and `lerp` preserve the endpoint.
+- If the sum of squares is outside the normal range, the length calculation rescales finite vectors by the largest absolute component. Four minimum positive subnormals yield a norm of two subnormal units. Reflection subtracts the projection twice to avoid doubling a large coefficient first.
+- Refraction preserves the incident vector for equal refractive indices on the front face. With `d = dot(N, I)`, the usual `float` calculation uses `k = (1 - eta)(1 + eta) + (eta d)²`. For `eta < 1`, this avoids subtracting nearly equal terms. For `eta > 1`, the sensitivity of the square root grows roughly as `eta² / sqrt(k)` near the critical angle. For `1 < eta < 4` with `abs(k) ≤ (eta² / 16)²`, or for `eta ≥ 4`, the function switches to `double`. The guard selects the precision. The sign of the recomputed discriminant determines whether total internal reflection occurs. The fallback separates tangential and normal components. Near normal incidence, if the cosine rounds to unit magnitude, the remaining tangential component determines whether transmission is possible.
+- [Point projection](transform.cppm) can recompute a non-finite homogeneous product at runtime when a type with sufficient exponent range exists and w is nonzero. Intermediate range limits still apply. [Geometry tests](../../tests/test_geometry.cpp) cover a scaled identity and the zero-w fallback.
+
+## 2026-12-17 · Preserve angle precision
+
+In the tested CLANG64 libc++ 23.1.5 headers, `pi_v<long double>` was initialized from an unsuffixed literal. Half of that value differed from the result of `atan2(1.L, 0.L)` by about 6.13 × 10⁻¹⁷. [Angle conversions](trig.cppm) now share a `long double` literal and convert it to the component type. Independent hexadecimal half-turn checks retain the `long double` tolerance.
+
+## 2026-12-17 · Keep routine graphics paths in component precision
+
+A spurious nonzero cross product can become a false unit normal after normalization. A wrong discriminant sign can switch between transmission and total reflection. These cases motivated targeted checks. Routine lighting, length and projection operations keep the caller's component type. Separate helpers handle extreme norms and attempt to recover overflowing homogeneous products. The [test history](../../tests/DEV_HISTORY.md#2026-12-17--cross-toolchain-regressions-and-benchmarks) records the measurements and their limits.
+
+## 2026-12-18 · Separate the optimization goals for matrix inversion
+
+`inverse` targets throughput for routine graphics transforms. `try_inverse` prioritizes recoverable failures and numerical range. The [tests](../../tests/test_inverse.cpp) compare each entry point independently with reference values.
+
+A 4×4 `float` prototype checked both residuals of a fast cofactor inverse. All 4,096 transforms with translation components in [−10,000, 10,000) passed without a second inversion. Near singularity, the same check accepted candidates with substantial forward error. In one example, every entry in the 3×3 linear block was 1 except the first two diagonal entries, which were `1 + 3 × 2⁻¹³`. Transforming (1, 0, −1) and applying the candidate inverse gave (1.125, 0, −1.125) even though both residual norms were 0.25. This led to a separate check for large translations with a well-conditioned linear block.
+
+At translation ranges of ±10⁷ and ±10⁸, a prototype returned finite results for 357 and 23 inputs respectively that pivoted elimination rejected. The [two interfaces](../../docs/api/matrix.md#inverse) can round differently and may disagree on success for extreme inputs. Callers that handle failures should use the result of `try_inverse` directly.
+
+At runtime, [`inverse`](matrix_math.cppm) can use a cofactor expansion for 4×4 binary32 matrices when `double` has at least 53 significand bits. It checks column scales before computing minors, then screens the normalized determinant, the finiteness of the result and coefficient growth. For an affine transform with linear block L and translation t, it preserves the exact bottom row `(0, 0, 0, 1)` and computes `−L⁻¹t` after division to avoid underflow in translation cofactors. When translation alone triggers a recheck, both product orders must pass, including the translation terms. An unsuitable candidate falls back to `try_inverse`. Other matrix sizes, component types and constant evaluation continue to use pivoted elimination.
+
+In the [benchmark of the implemented algorithm](../../tests/DEV_HISTORY.md#2026-12-18--inverse-dispatch), the same translation ranges yielded 407 and 31 additional finite results relative to the previous wrapper around `try_inverse`. At ±10⁸, 4,051 of 4,096 candidates required a second inversion. The benchmark also records the cost of falling back on near-singular inputs. These figures depend on the input distribution.

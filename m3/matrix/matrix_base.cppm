@@ -2,7 +2,8 @@ export module m3.matrix.base;
 
 import std;
 
-import m3.detail;
+import m3.detail.concepts;
+import m3.detail.qualifier;
 import m3.matrix.storage;
 import m3.vector.vec;
 
@@ -13,7 +14,6 @@ template <int C, int R, typename T, Qualifier Q>
 class MatrixBase {
 public:
   MatrixBase() = default;
-  MatrixBase(const MatrixBase &) = default;
 
   constexpr explicit MatrixBase(T scalar) noexcept {
     for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
@@ -22,7 +22,9 @@ public:
     }
   }
 
-  // The input points into one array of at least C * R column-major scalars.
+  /// @brief Copies C * R column-major elements into the object.
+  /// @pre ptr points to at least C * R elements of one scalar array.
+  /// @note A null pointer calls std::abort. The length is unchecked.
   template <typename P>
     requires(std::is_pointer_v<std::remove_cvref_t<P>> &&
              std::convertible_to<P, const T *>)
@@ -32,6 +34,12 @@ public:
     for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
       std::copy_n(ptr + c * R, R, m_storage.m_columns[c].value_ptr());
   }
+
+  /// @brief Prevents a mismatched pointer from selecting the bool constructor.
+  template <typename P>
+    requires(std::same_as<T, bool> && c_PointerArgument<P> &&
+             !std::convertible_to<P, const T *>)
+  explicit MatrixBase(P &&) = delete;
 
   template <std::size_t N>
     requires(N >= C * R)
@@ -52,8 +60,11 @@ public:
   constexpr explicit MatrixBase(std::span<U, N> values) noexcept
       : MatrixBase(values.data()) {}
 
-  constexpr decltype(auto) operator[](this auto &&self, std::size_t c) noexcept
-  /* pre(c < static_cast<std::size_t>(C)) */ {
+  /// @return A borrowed column reference for lvalues, a copy for rvalues.
+  /// @note An out-of-range index calls std::abort.
+  [[nodiscard]]
+  constexpr decltype(auto) operator[](this auto &&self,
+                                      std::size_t c) noexcept {
     if (c >= static_cast<std::size_t>(C)) [[unlikely]]
       std::abort();
     if constexpr (std::is_lvalue_reference_v<decltype(self)>)
@@ -62,30 +73,33 @@ public:
       return Vec<R, T, Q>(self.m_storage.m_columns[c]);
   }
 
+  /// @return A borrowed element reference for lvalues, a copy for rvalues.
+  /// @note An out-of-range index calls std::abort.
+  [[nodiscard]]
   constexpr decltype(auto) operator()(this auto &&self, std::size_t c,
-                                      std::size_t r) noexcept
-  /* pre(c < static_cast<std::size_t>(C) && r < static_cast<std::size_t>(R)) */
-  {
+                                      std::size_t r) noexcept {
     if constexpr (std::is_lvalue_reference_v<decltype(self)>)
       return (self[c][r]);
     else
       return T(self[c][r]);
   }
 
-  [[nodiscard]] constexpr std::span<T, R>
-  column_span(std::size_t c) & noexcept {
+  /// @return A borrowed view of column c. It expires with the matrix.
+  /// @note An out-of-range column calls std::abort.
+  [[nodiscard]]
+  constexpr std::span<T, R> column_span(std::size_t c) & noexcept {
     return std::span<T, R>{(*this)[c].value_ptr(), R};
   }
 
-  [[nodiscard]] constexpr std::span<const T, R>
-  column_span(std::size_t c) const & noexcept {
+  [[nodiscard]]
+  constexpr std::span<const T, R> column_span(std::size_t c) const & noexcept {
     return std::span<const T, R>{(*this)[c].value_ptr(), R};
   }
 
   std::span<const T, R> column_span(std::size_t) const && = delete;
 
-  [[nodiscard]] constexpr std::array<T, C * R>
-  to_column_major_array() const noexcept {
+  [[nodiscard]]
+  constexpr std::array<T, C * R> to_column_major_array() const noexcept {
     std::array<T, C * R> scalars;
     for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
       std::copy_n(m_storage.m_columns[c].value_ptr(), R,

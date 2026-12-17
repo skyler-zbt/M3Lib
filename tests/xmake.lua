@@ -2,8 +2,6 @@
 set_policy("build.c++.modules", true)
 set_policy("build.c++.modules.std", true)
 set_policy("build.c++.modules.reuse", true)
--- Contracts are paused pending the final ISO specification.
--- add_cxflags("-fcontracts", "-fcontract-evaluation-semantic=enforce")
 
 local reference_includes = {
     glm = "third_party/glm",
@@ -12,6 +10,19 @@ local reference_includes = {
 
 local function add_test_support(...)
     add_deps("M3Lib")
+    -- MinGW GCC 16 emits duplicate std::format symbols from separate -O0
+    -- importers. Keep debug info and limit optimization to the test adapters.
+    if is_mode("debug") and is_plat("windows", "mingw") then
+        on_config(function (target)
+            if target:has_tool("cxx", "gcc", "gxx") then
+                for _, file in ipairs(target:sourcefiles()) do
+                    if path.extension(file) == ".cppm" then
+                        target:fileconfig_add(file, {cxxflags = "-O1"})
+                    end
+                end
+            end
+        end)
+    end
     add_files("support/reference_checks.cppm")
     for _, reference in ipairs({...}) do
         add_files("support/" .. reference .. "_reference.cppm")
@@ -62,7 +73,7 @@ for _, name in ipairs({"arithmetic", "common_math", "geometry", "transcendental"
                 add_tests(policy, {runargs = {"--" .. policy}})
             end
         elseif name == "division_output" then
-            for _, policy in ipairs({"vector-bounds", "matrix-column-bounds", "matrix-row-bounds", "vector-negate-min"}) do
+            for _, policy in ipairs({"vector-null", "matrix-null", "vector-bounds", "matrix-column-bounds", "matrix-row-bounds", "vector-negate-min"}) do
                 add_tests("policy-" .. policy, {runargs = {"--policy", policy}})
             end
         end
@@ -70,15 +81,25 @@ end
 
 -- Performance runs are explicit and serial, separate from parallel correctness tests.
 if is_mode("release") then
+    local function benchmark_platform()
+        if is_plat("windows", "mingw") then
+            add_defines("M3_BENCH_WINDOWS")
+        elseif is_plat("linux") then
+            add_defines("M3_BENCH_LINUX")
+        end
+    end
+
     target("benchmark_threeway")
         set_kind("binary")
         set_default(false)
         add_test_support("glm", "directxmath")
+        benchmark_platform()
         add_files("benchmark_threeway.cpp", "support/benchmark_platform.cpp")
 
     target("benchmark_glm")
         set_kind("binary")
         set_default(false)
         add_test_support("glm")
+        benchmark_platform()
         add_files("benchmark_glm.cpp", "support/benchmark_platform.cpp")
 end

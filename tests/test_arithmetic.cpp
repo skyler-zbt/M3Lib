@@ -3,6 +3,7 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 test::Runner runner;
 using test::Q;
 
@@ -34,15 +35,61 @@ static_assert(
 static_assert(std::formattable<m3::vec3, char>);
 static_assert(!std::formattable<m3::Vec<2, wchar_t>, char>);
 static_assert(m3::c_VectorLike<m3::vec3> && m3::c_MatrixLike<m3::Mat3<float>>);
-template <typename T>
-concept CanStore = requires {
-  typename m3::Vec<2, T>;
-  typename m3::Mat2<T>;
+static_assert(m3::c_MatrixLike<m3::Mat2<double>>);
+static_assert(!m3::c_ValidMatrixSize<2, 3>);
+static_assert(!m3::c_DivisionInteger<bool>);
+
+struct RuntimeVector : m3::vec2 {
+  static inline int dimension = 2;
 };
+
+struct WrongColumn : m3::Mat2<float> {
+  using column_type = m3::vec3;
+  column_type &operator[](std::size_t);
+  const column_type &operator[](std::size_t) const;
+};
+
+static_assert(!m3::c_VectorLike<RuntimeVector>);
+static_assert(!m3::c_MatrixLike<WrongColumn>);
+
+template <typename T>
+concept CanStoreVector = requires { typename m3::Vec<2, T>; };
+template <typename T>
+concept CanStoreMatrix = requires { typename m3::Mat2<T>; };
 template <int C, int R>
 concept CanMakeMatrix = requires { typename m3::Mat<C, R, int>; };
-static_assert(CanStore<float> && !CanStore<const float> &&
-              !CanStore<volatile int>);
+static_assert(CanStoreVector<float> && !CanStoreVector<const float> &&
+              !CanStoreVector<volatile int>);
+static_assert(CanStoreMatrix<float> && !CanStoreMatrix<const float> &&
+              !CanStoreMatrix<volatile int>);
+template <typename P>
+concept CanMixPointerAndBraces = requires(P ptr) { m3::Vec<2, bool>(ptr, {}); };
+static_assert(!CanMixPointerAndBraces<int *> && CanMixPointerAndBraces<bool>);
+
+struct Flag {
+  bool value;
+};
+
+static_assert(!std::constructible_from<m3::Vec<2, bool>, int *, bool>);
+static_assert(!std::constructible_from<m3::Vec<3, bool>, bool, bool *, bool>);
+static_assert(
+    !std::constructible_from<m3::Vec<4, bool>, bool, bool, bool, bool Flag::*>);
+static_assert(!std::constructible_from<m3::Vec<2, bool>, int (&)[3], bool>);
+template <typename Owner>
+constexpr bool bool_inputs =
+    std::constructible_from<Owner, bool> &&
+    std::constructible_from<Owner, bool *> &&
+    std::constructible_from<Owner, const bool *&> &&
+    !std::constructible_from<Owner, int *> &&
+    !std::constructible_from<Owner, void *&> &&
+    !std::constructible_from<Owner, const float *const &> &&
+    !std::constructible_from<Owner, volatile bool *> &&
+    !std::constructible_from<Owner, bool Flag::*> &&
+    !std::constructible_from<Owner, void (*)()> &&
+    !std::constructible_from<Owner, std::nullptr_t>;
+static_assert(bool_inputs<m3::Vec<3, bool>> && bool_inputs<m3::Mat2<bool>>);
+static_assert(m3::Vec<3, bool>{0} == m3::Vec<3, bool>{false});
+static_assert(m3::Mat2<bool>{0} == m3::Mat2<bool>{false});
 static_assert(CanMakeMatrix<2, 2> && !CanMakeMatrix<2, 3> &&
               !CanMakeMatrix<1, 1>);
 constexpr m3::Vec<1, std::uint16_t> max_u16{std::uint16_t{65535}};
@@ -58,6 +105,7 @@ constexpr bool bool_array_constructors() {
              std::array{false, true, true, false} &&
          vector == m3::Vec<3, bool>{flags} && matrix == m3::Mat2<bool>{flags};
 }
+
 static_assert(bool_array_constructors());
 
 constexpr bool structured_bindings() {
@@ -66,18 +114,24 @@ constexpr bool structured_bindings() {
   const auto &[cx, cy, cz] = value;
   auto [copy_x, copy_y, copy_z] = value;
   auto &&[tx, ty, tz] = m3::ivec3{4, 5, 6};
+  if (&y != &value[1] || &y != &value.y() || &y != &value.g() ||
+      &y != &value.t() || &y != &m3::get<1>(value) ||
+      &y != value.value_ptr() + 1)
+    return false;
   x = 9;
   value.g() = 8;
-  z = 7;
+  m3::get<2>(value) = 7;
   copy_x = 10;
   ty = 11;
   return &cx == &x && &cy == &y && &cz == &z && value == m3::ivec3{9, 8, 7} &&
-         y == 8 && copy_x == 10 && copy_y == 2 && copy_z == 3 && tx == 4 &&
-         ty == 11 && tz == 6;
+         y == 8 && z == 7 && copy_x == 10 && copy_y == 2 && copy_z == 3 &&
+         tx == 4 && ty == 11 && tz == 6;
 }
+
 static_assert(structured_bindings());
 
-template <int L, typename T, Q Qualifier> constexpr bool vector_constructors() {
+template <int L, typename T, Q Qualifier>
+constexpr bool vector_constructors() {
   using V = m3::Vec<L, T, Qualifier>;
   constexpr V zero{0};
   constexpr T source[]{T{1}, T{2}, T{3}, T{4}};
@@ -109,7 +163,8 @@ template <int L, typename T, Q Qualifier> constexpr bool vector_constructors() {
   return aliases.x() == T{3} && aliases.s() == T{3} && aliases[0] == T{3};
 }
 
-template <int N, typename T, Q Qualifier> constexpr bool matrix_constructors() {
+template <int N, typename T, Q Qualifier>
+constexpr bool matrix_constructors() {
   using M = m3::Mat<N, N, T, Qualifier>;
   constexpr M zero{0};
   constexpr T source[]{T{1}, T{2},  T{3},  T{4},  T{5},  T{6},  T{7},  T{8},
@@ -124,7 +179,8 @@ template <int N, typename T, Q Qualifier> constexpr bool matrix_constructors() {
                              std::span<T, N>>);
   static_assert(std::same_as<decltype(std::declval<const M &>().column_span(0)),
                              std::span<const T, N>>);
-  const auto packed = from_const_array.to_column_major_array();
+  M writable{source};
+  const auto packed = std::as_const(writable).to_column_major_array();
   T values[N * N]{};
   for (int i = 0; i < N * N; ++i)
     values[i] = source[i];
@@ -142,12 +198,19 @@ template <int N, typename T, Q Qualifier> constexpr bool matrix_constructors() {
         return false;
     }
   }
-  M writable{source};
-  writable.column_span(1)[0] = T{3};
-  return writable(1, 0) == T{3};
+  auto view = writable.column_span(1);
+  const auto read_only = std::as_const(writable).column_span(1);
+  view[0] = T{42};
+  for (int i = 0; i < N * N; ++i)
+    if (writable(i / N, i % N) != (i == N ? T{42} : source[i]))
+      return false;
+  writable(1, 1) = T{43};
+  return read_only[0] == T{42} && view[1] == T{43} && read_only[1] == T{43} &&
+         packed[N] == source[N] && packed[N + 1] == source[N + 1];
 }
 
-template <int L, typename T, Q Qualifier> void vectors() {
+template <int L, typename T, Q Qualifier>
+void vectors() {
   static_assert(vector_constructors<L, T, Qualifier>());
   using V = m3::Vec<L, T, Qualifier>;
   using G = test::GVec<L, T>;
@@ -254,7 +317,8 @@ template <int L, typename T, Q Qualifier> void vectors() {
   }
 }
 
-template <int N, typename T, Q Qualifier> void matrices() {
+template <int N, typename T, Q Qualifier>
+void matrices() {
   static_assert(matrix_constructors<N, T, Qualifier>());
   using M = m3::Mat<N, N, T, Qualifier>;
   using G = test::GMat<N, T>;
@@ -352,7 +416,8 @@ template <int N, typename T, Q Qualifier> void matrices() {
   }
 }
 
-template <typename T, Q Qualifier> void type() {
+template <typename T, Q Qualifier>
+void type() {
   vectors<1, T, Qualifier>();
   vectors<2, T, Qualifier>();
   vectors<3, T, Qualifier>();
@@ -361,11 +426,26 @@ template <typename T, Q Qualifier> void type() {
   matrices<3, T, Qualifier>();
   matrices<4, T, Qualifier>();
 }
-template <Q Qualifier> void qualifier() {
+
+template <Q Qualifier>
+void qualifier() {
+  constexpr auto alignment = Qualifier == Q::aligned_none ? alignof(float)
+                             : Qualifier == Q::aligned_low
+                                 ? alignof(std::max_align_t)
+                             : Qualifier == Q::aligned_medium ? 16u
+                                                              : 32u;
+  using Matrix = m3::Mat3<float, Qualifier>;
+  static_assert(alignof(typename Matrix::column_type) == alignment);
+  static_assert(alignof(Matrix) == alignment);
+  static_assert(alignof(m3::Quat<float, Qualifier>) == alignment);
+  Matrix matrix;
+  runner.truth(&matrix[0] + 1 == &matrix[1] && &matrix[1] + 1 == &matrix[2],
+               "consecutive column objects");
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();
 }
+
 } // namespace
 
 int main(int argc, char *argv[]) {
@@ -379,6 +459,16 @@ int main(int argc, char *argv[]) {
     });
   if (argc != 1)
     return 2;
+  const m3::ivec3 sample{1, 2, 3};
+  runner.truth(std::format("{}", sample) == "[1, 2, 3]",
+               "default vector format");
+  bool rejected = false;
+  try {
+    (void)std::vformat("{:x}", std::make_format_args(sample));
+  } catch (const std::format_error &) {
+    rejected = true;
+  }
+  runner.truth(rejected, "unsupported vector format");
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

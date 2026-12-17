@@ -1,9 +1,9 @@
-
 export module m3.matrix.mat;
 
 import std;
 
-import m3.detail;
+import m3.detail.concepts;
+import m3.detail.qualifier;
 import m3.matrix.base;
 import m3.vector.vec;
 

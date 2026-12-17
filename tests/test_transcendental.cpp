@@ -3,10 +3,12 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 using test::Q;
 test::Runner runner;
 
-template <int L, typename T, Q Qualifier> void functions() {
+template <int L, typename T, Q Qualifier>
+void functions() {
   using G = test::GVec<L, T>;
   for (int sample = 0; sample < 12; ++sample) {
     G ga{T{0}}, gu{T{0}}, gp{T{1}}, ge{T{0}}, gy{T{1}}, gx{T{1}};
@@ -17,7 +19,8 @@ template <int L, typename T, Q Qualifier> void functions() {
       gp[i] = static_cast<T>(index + 1) / T{4};
       ge[i] = static_cast<T>(index - 3) / T{2};
       gy[i] = index % 2 == 0 ? gp[i] : -gp[i];
-      gx[i] = index % 3 == 0 ? -gp[i] : gp[i];
+      const T magnitude = static_cast<T>(8 - index) / T{4};
+      gx[i] = index % 3 == 0 ? -magnitude : magnitude;
     }
     const auto a = test::as_m3<Qualifier>(ga), u = test::as_m3<Qualifier>(gu);
     const auto p = test::as_m3<Qualifier>(gp), e = test::as_m3<Qualifier>(ge);
@@ -73,6 +76,27 @@ template <int L, typename T, Q Qualifier> void functions() {
       }
     }
   }
+  const auto context = runner.with_context(test::case_type<T>(L, Qualifier));
+  constexpr T pi = static_cast<T>(0x1.921fb54442d18469898cc51701b839a2p+1L);
+  runner.check(m3::atan2(T{1}, T{0}), pi / T{2}, "positive y axis");
+  runner.check(m3::atan2(-T{1}, T{0}), -pi / T{2}, "negative y axis");
+  runner.check(m3::asin(T{1}), pi / T{2}, "asin upper endpoint");
+  runner.check(m3::acos(T{1}), T{0}, "acos upper endpoint");
+  runner.check(m3::sqrt(T{0}), T{0}, "sqrt zero");
+  if constexpr (std::numeric_limits<T>::is_iec559) {
+    runner.truth(std::isnan(m3::sqrt(-T{1})), "negative square root");
+    runner.check(m3::log(T{0}), -std::numeric_limits<T>::infinity(),
+                 "log zero");
+    runner.truth(std::isnan(m3::asin(std::nextafter(T{1}, T{2}))),
+                 "asin above one");
+  }
+  using V = m3::Vec<L, T, Qualifier>;
+  const auto angles = m3::radians(V{T{180}});
+  const auto degrees = m3::degrees(V{pi});
+  for (int i = 0; i < L; ++i) {
+    runner.check(angles[i], pi, "half-turn in radians");
+    runner.check(degrees[i], T{180}, "half-turn in degrees");
+  }
   const T zero = T{0}, negative_zero = -zero;
   runner.check(m3::atan2(zero, T{-1}), glm::atan(zero, T{-1}),
                "atan2 positive-zero quadrant", true);
@@ -82,18 +106,21 @@ template <int L, typename T, Q Qualifier> void functions() {
                "atan2 signed zero", true);
 }
 
-template <typename T, Q Qualifier> void type() {
+template <typename T, Q Qualifier>
+void type() {
   functions<1, T, Qualifier>();
   functions<2, T, Qualifier>();
   functions<3, T, Qualifier>();
   functions<4, T, Qualifier>();
 }
 
-template <Q Qualifier> void qualifier() {
+template <Q Qualifier>
+void qualifier() {
   type<float, Qualifier>();
   type<double, Qualifier>();
   type<long double, Qualifier>();
 }
+
 } // namespace
 
 int main() {

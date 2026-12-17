@@ -3,6 +3,7 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 using test::Q;
 test::Runner runner;
 
@@ -13,8 +14,11 @@ constexpr auto mixed =
 static_assert(mixed[0] == 8 && mixed[1] == 4);
 static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
 static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
+static_assert(m3::step(0.5f, 0.5f) == 1.f);
+static_assert(m3::smoothstep(0.f, 1.f, 0.5f) == 0.5f);
 
-template <int L, typename T, Q Qualifier> void floating() {
+template <int L, typename T, Q Qualifier>
+void floating() {
   using G = test::GVec<L, T>;
   constexpr T values[] = {T{-3.5}, T{-2},  T{-1.25}, T{-0.0}, T{0},
                           T{0.25}, T{1.5}, T{2},     T{3.75}};
@@ -142,7 +146,8 @@ template <int L, typename T, Q Qualifier> void floating() {
   }
 }
 
-template <int L, typename T, Q Qualifier> void integral() {
+template <int L, typename T, Q Qualifier>
+void integral() {
   test::GVec<L, T> gx{T{0}}, gy{T{0}};
   for (int i = 0; i < L; ++i) {
     gx[i] = static_cast<T>(std::is_signed_v<T> ? i - 2 : i);
@@ -171,19 +176,43 @@ template <int L, typename T, Q Qualifier> void integral() {
   }
 }
 
-template <int L, Q Qualifier> void dimension() {
+template <int L, Q Qualifier>
+void dimension() {
   floating<L, float, Qualifier>();
   floating<L, double, Qualifier>();
   integral<L, int, Qualifier>();
   integral<L, unsigned, Qualifier>();
 }
 
-template <Q Qualifier> void qualifier() {
+template <Q Qualifier>
+void qualifier() {
   dimension<1, Qualifier>();
   dimension<2, Qualifier>();
   dimension<3, Qualifier>();
   dimension<4, Qualifier>();
 }
+
+template <typename T>
+void interpolation_limits() {
+  constexpr T tiny = std::numeric_limits<T>::denorm_min();
+  constexpr T large = std::numeric_limits<T>::max();
+  const m3::Vec<2, T> constants{tiny, large};
+  for (T a : {T{-1}, T{0}, T{0.5}, T{1}, T{2}}) {
+    runner.truth(m3::mix(tiny, tiny, a) == tiny &&
+                     m3::lerp(large, large, a) == large,
+                 "equal scalar endpoints stay constant");
+    const auto mixed = m3::mix(constants, constants, a);
+    const auto lerped = m3::lerp(constants, constants, a);
+    runner.truth(mixed[0] == tiny && mixed[1] == large && lerped[0] == tiny &&
+                     lerped[1] == large,
+                 "equal vector endpoints stay constant");
+  }
+  runner.truth(m3::mix(-large, large, T{0}) == -large &&
+                   m3::lerp(-large, large, T{1}) == large &&
+                   m3::mix(-large, large, T{0.5}) == T{0},
+               "opposite endpoints and midpoint");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -211,11 +240,19 @@ int main(int argc, char **argv) {
   // At float precision 3 * floor(2^25 / 3) rounds back to 2^25.
   volatile float input = 0x1p25f;
   const float value = input;
-  runner.truth(m3::mod(value, 3.0f) == 0.0f,
-               "large float mod follows component precision");
+  runner.relative(m3::mod(value, 3.0f), 0.0f, "mod(2^25, 3)");
   const auto residues = m3::mod(m3::Vec<2, float>{value, 5.0f}, 3.0f);
-  runner.truth(residues[0] == 0.0f && residues[1] == 2.0f,
-               "large float mod vector lanes");
+  runner.relative(residues[0], 0.0f, "mod([2^25,5], 3) lane 0");
+  runner.truth(residues[1] == 2.0f, "mod([2^25,5], 3) lane 1");
+  const float limit = std::numeric_limits<float>::max();
+  const float below = std::nextafter(limit, 0.0f);
+  runner.truth(m3::mod(limit, 11.f) == 9.f && m3::mod(limit, -11.f) == -2.f &&
+                   m3::mod(-limit, 11.f) == 2.f,
+               "mod uses sign-corrected fmod at the product limit");
+  runner.truth(m3::mod(below, 11.f) == 0.f && m3::mod(below, -11.f) == 0.f,
+               "mod rounds the product below the fallback threshold");
+  interpolation_limits<float>();
+  interpolation_limits<double>();
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

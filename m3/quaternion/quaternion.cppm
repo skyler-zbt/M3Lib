@@ -18,17 +18,35 @@ public:
   constexpr Quat() noexcept = default;
 
   // Raw coefficients. Use try_normalize before using them as a rotation.
-  [[nodiscard]] static constexpr Quat from_xyzw(T x, T y, T z, T w) noexcept {
+  [[nodiscard]]
+  static constexpr Quat from_xyzw(T x, T y, T z, T w) noexcept {
     return Quat{std::array<T, 4>{x, y, z, w}};
   }
 
-  [[nodiscard]] constexpr std::array<T, 4> to_xyzw() const noexcept {
+  [[nodiscard]]
+  constexpr std::array<T, 4> to_xyzw() const noexcept {
     return m_components;
   }
-  [[nodiscard]] constexpr T x() const noexcept { return m_components[0]; }
-  [[nodiscard]] constexpr T y() const noexcept { return m_components[1]; }
-  [[nodiscard]] constexpr T z() const noexcept { return m_components[2]; }
-  [[nodiscard]] constexpr T w() const noexcept { return m_components[3]; }
+
+  [[nodiscard]]
+  constexpr T x() const noexcept {
+    return m_components[0];
+  }
+
+  [[nodiscard]]
+  constexpr T y() const noexcept {
+    return m_components[1];
+  }
+
+  [[nodiscard]]
+  constexpr T z() const noexcept {
+    return m_components[2];
+  }
+
+  [[nodiscard]]
+  constexpr T w() const noexcept {
+    return m_components[3];
+  }
 
 private:
   constexpr explicit Quat(std::array<T, 4> components) noexcept
@@ -41,8 +59,9 @@ using quat = Quat<float>;
 
 // For rotations a * b applies b first, then a.
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr Quat<T, Q> operator*(const Quat<T, Q> &a,
-                                             const Quat<T, Q> &b) noexcept {
+[[nodiscard]]
+constexpr Quat<T, Q> operator*(const Quat<T, Q> &a,
+                               const Quat<T, Q> &b) noexcept {
   const T x = a.w() * b.x() + a.x() * b.w() + a.y() * b.z() - a.z() * b.y();
   const T y = a.w() * b.y() + a.y() * b.w() + a.z() * b.x() - a.x() * b.z();
   const T z = a.w() * b.z() + a.z() * b.w() + a.x() * b.y() - a.y() * b.x();
@@ -51,7 +70,8 @@ template <c_FloatingPoint T, Qualifier Q>
 }
 
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr Quat<T, Q> conjugate(const Quat<T, Q> &q) noexcept {
+[[nodiscard]]
+constexpr Quat<T, Q> conjugate(const Quat<T, Q> &q) noexcept {
   return Quat<T, Q>::from_xyzw(-q.x(), -q.y(), -q.z(), q.w());
 }
 

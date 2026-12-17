@@ -1,15 +1,15 @@
 module;
 
 // mcpp builds all test modules even when only one suite is selected.
-#if __has_include(<glm/glm.hpp>)
+#if __has_include("../third_party/glm/glm/glm.hpp")
 #define M3_TEST_HAS_GLM
 #ifndef GLM_FORCE_PURE
 #define GLM_FORCE_PURE
 #endif
-#include <glm/glm.hpp>
+#include "../third_party/glm/glm/glm.hpp"
 
-#include <glm/ext/matrix_integer.hpp>
-#include <glm/gtc/quaternion.hpp>
+#include "../third_party/glm/glm/ext/matrix_integer.hpp"
+#include "../third_party/glm/glm/gtc/quaternion.hpp"
 #elif !defined(MCPP_FEATURE_TEST_SUPPORT)
 #error "GLM is required for this target. Run python tests/clone_glm.py."
 #endif
@@ -24,6 +24,7 @@ export import m3.test.checks;
 #ifdef M3_TEST_HAS_GLM
 // Keep GLM's native overloads, including operators found through ADL.
 export namespace glm {
+
 using ::glm::abs;
 using ::glm::acos;
 using ::glm::angleAxis;
@@ -77,9 +78,11 @@ using ::glm::vec;
 using ::glm::vec2;
 using ::glm::vec3;
 using ::glm::vec4;
+
 } // namespace glm
 
 export namespace test::glm_ref {
+
 inline constexpr int version_major = GLM_VERSION_MAJOR;
 inline constexpr int version_minor = GLM_VERSION_MINOR;
 inline constexpr int version_patch = GLM_VERSION_PATCH;
@@ -87,13 +90,16 @@ inline constexpr int config_simd = GLM_CONFIG_SIMD;
 inline constexpr int config_aligned_gentypes = GLM_CONFIG_ALIGNED_GENTYPES;
 static_assert(config_simd == 0,
               "GLM reference tests require the scalar backend");
+
 } // namespace test::glm_ref
 
 export namespace test {
 
 using Q = m3::Qualifier;
-template <int L, typename T> using GVec = glm::vec<L, T, glm::defaultp>;
-template <int N, typename T> using GMat = glm::mat<N, N, T, glm::defaultp>;
+template <int L, typename T>
+using GVec = glm::vec<L, T, glm::defaultp>;
+template <int N, typename T>
+using GMat = glm::mat<N, N, T, glm::defaultp>;
 
 template <typename R = void, int L, typename T, Q Qualifier>
 constexpr auto as_glm(const m3::Vec<L, T, Qualifier> &value) {
@@ -145,7 +151,6 @@ constexpr auto component_divide(const glm::mat<C, Rows, T, GQualifier> &a,
 }
 
 struct Runner : ScalarChecks {
-
   template <int L, typename Actual, Q Qualifier, typename Expected,
             glm::qualifier GQualifier>
   void vector(const m3::Vec<L, Actual, Qualifier> &actual,
@@ -192,6 +197,7 @@ struct Runner : ScalarChecks {
       matrix(*actual, expected, name);
   }
 
+  [[nodiscard]]
   int finish(std::string_view name) const {
     return ScalarChecks::finish(
         name, std::format("GLM {}.{}.{}", glm_ref::version_major,

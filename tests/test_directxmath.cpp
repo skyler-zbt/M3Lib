@@ -3,10 +3,13 @@ import m3;
 import m3.test.directx;
 
 namespace {
+
 using namespace test::directx;
 namespace dx = test::dx_ref;
 Runner runner;
-template <int L, Q Qualifier> void vectors() {
+
+template <int L, Q Qualifier>
+void vectors() {
   using V = m3::Vec<L, float, Qualifier>;
   constexpr auto seed = 0x44584dU + L;
   std::mt19937 generator{seed};
@@ -58,7 +61,8 @@ template <int L, Q Qualifier> void vectors() {
   }
 }
 
-template <Q Qualifier> void matrices() {
+template <Q Qualifier>
+void matrices() {
   using M = m3::Mat4<float, Qualifier>;
   using V = m3::Vec<4, float, Qualifier>;
   constexpr auto seed = 0x444d4154U;
@@ -101,12 +105,14 @@ template <Q Qualifier> void matrices() {
   }
 }
 
-template <Q Qualifier> void qualifier() {
+template <Q Qualifier>
+void qualifier() {
   vectors<2, Qualifier>();
   vectors<3, Qualifier>();
   vectors<4, Qualifier>();
   matrices<Qualifier>();
 }
+
 } // namespace
 
 int main() {

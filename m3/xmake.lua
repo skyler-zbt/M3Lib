@@ -1,8 +1,3 @@
--- Contracts are paused pending the final ISO specification.
--- if is_mode("debug") then
---     add_cxflags("-fcontracts", "-fcontract-evaluation-semantic=enforce")
--- end
-
 -- Keep the library's requirements on its target. Public settings are inherited
 -- by targets that depend on M3Lib; host architecture and toolchain stay external.
 target("M3Lib")

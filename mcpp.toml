@@ -29,8 +29,6 @@ path = "m3/m3.cppm"
 
 [build]
 sources = ["m3/**/*.cppm"]
-# Contracts are paused pending the final ISO specification.
-# cxxflags = ["-fcontracts", "-fcontract-evaluation-semantic=observe"]
 
 [test]
 discover = ["tests/test_*.cpp"]

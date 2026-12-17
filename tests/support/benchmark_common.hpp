@@ -1,20 +1,7 @@
-#pragma once
+#ifndef M3_TESTS_BENCHMARK_COMMON_HPP
+#define M3_TESTS_BENCHMARK_COMMON_HPP
 
-extern "C" int benchmark_pin_cpu(int preferred);
-
-#if defined(__GNUC__) && !defined(__clang__)
-#define BENCH_KERNEL __attribute__((noinline, noipa))
-#define BENCH_RESTRICT __restrict__
-#elif defined(__clang__)
-#define BENCH_KERNEL __attribute__((noinline))
-#define BENCH_RESTRICT __restrict__
-#elif defined(_MSC_VER)
-#define BENCH_KERNEL __declspec(noinline)
-#define BENCH_RESTRICT __restrict
-#else
-#define BENCH_KERNEL
-#define BENCH_RESTRICT
-#endif
+#include "benchmark_run.hpp"
 
 namespace {
 
@@ -69,11 +56,9 @@ constexpr bool scalar_output =
     Op == VectorOp::dot || Op == VectorOp::length || Op == VectorOp::distance;
 
 template <bool M3, VectorOp Op, int L>
-BENCH_KERNEL void vector_kernel(
-    const Vector<M3, L> *BENCH_RESTRICT a,
-    const Vector<M3, L> *BENCH_RESTRICT b,
-    std::conditional_t<scalar_output<Op>, float, Vector<M3, L>> *BENCH_RESTRICT
-        out,
+void vector_kernel(
+    const Vector<M3, L> *a, const Vector<M3, L> *b,
+    std::conditional_t<scalar_output<Op>, float, Vector<M3, L>> *out,
     std::size_t count) {
   for (std::size_t i = 0; i < count; ++i) {
     if constexpr (Op == VectorOp::add)
@@ -182,10 +167,8 @@ using MatrixOutput = std::conditional_t<
                        Vector<M3, N>, Matrix<M3, N>>>;
 
 template <bool M3, MatrixOp Op, int N>
-BENCH_KERNEL void matrix_kernel(const Matrix<M3, N> *BENCH_RESTRICT a,
-                                const MatrixInputB<M3, Op, N> *BENCH_RESTRICT b,
-                                MatrixOutput<M3, Op, N> *BENCH_RESTRICT out,
-                                std::size_t count) {
+void matrix_kernel(const Matrix<M3, N> *a, const MatrixInputB<M3, Op, N> *b,
+                   MatrixOutput<M3, Op, N> *out, std::size_t count) {
   for (std::size_t i = 0; i < count; ++i) {
     if constexpr (Op == MatrixOp::add)
       out[i] = a[i] + b[i];
@@ -230,16 +213,8 @@ BENCH_KERNEL void matrix_kernel(const Matrix<M3, N> *BENCH_RESTRICT a,
   }
 }
 
-struct Config {
-  std::size_t count = 4096;
-  int samples = 7;
-  double min_sample_ms = 12;
-  int cpu = 2;
-  std::ofstream raw;
-};
-volatile double result_sink = 0;
-
-template <typename V> constexpr int components() {
+template <typename V>
+constexpr int components() {
   if constexpr (std::is_arithmetic_v<V>)
     return 1;
   else if constexpr (requires { V::columns; })
@@ -252,7 +227,8 @@ template <typename V> constexpr int components() {
     return V::length();
 }
 
-template <typename V> decltype(auto) element(V &value, int index) {
+template <typename V>
+decltype(auto) element(V &value, int index) {
   using Plain = std::remove_cv_t<V>;
   if constexpr (std::is_arithmetic_v<Plain>)
     return (value);
@@ -270,19 +246,12 @@ float next_value(std::uint32_t &state) {
   return 0.25f + static_cast<float>(state >> 8) / 8388608.0f;
 }
 
-template <typename V> V input_value(std::uint32_t &state) {
+template <typename V>
+V input_value(std::uint32_t &state) {
   V value{};
   for (int i = 0; i < components<V>(); ++i)
     element(value, i) = next_value(state);
   return value;
-}
-
-void compiler_barrier() {
-#if defined(__GNUC__) || defined(__clang__)
-  asm volatile("" ::: "memory");
-#else
-  std::atomic_signal_fence(std::memory_order_seq_cst);
-#endif
 }
 
 template <typename MA, typename MB, typename GA, typename GB, typename MO,
@@ -294,82 +263,33 @@ void run_pair(Config &config, const std::string &name,
               void (*glm_kernel)(const GA *, const GB *, GO *, std::size_t)) {
   std::vector<MO> mo(config.count);
   std::vector<GO> go(config.count);
-  const auto m3_call = [&] {
-    m3_kernel(ma.data(), mb.data(), mo.data(), config.count);
-    compiler_barrier();
+  const std::array calls{make_measure(config.count, ma, mb, mo, m3_kernel),
+                         make_measure(config.count, ga, gb, go, glm_kernel)};
+  const auto verify = [&] {
+    double max_error = 0;
+    for (std::size_t i = 0; i < config.count; ++i)
+      for (int lane = 0; lane < components<MO>(); ++lane)
+        max_error = std::max(max_error, checked_error(name, "M3", i, lane,
+                                                      element(mo[i], lane),
+                                                      element(go[i], lane)));
+    return max_error;
   };
-  const auto glm_call = [&] {
-    glm_kernel(ga.data(), gb.data(), go.data(), config.count);
-    compiler_barrier();
-  };
-  m3_call();
-  glm_call();
-  double max_error = 0;
-  for (std::size_t i = 0; i < config.count; ++i)
-    for (int lane = 0; lane < components<MO>(); ++lane) {
-      const double actual = element(mo[i], lane);
-      const double expected = element(go[i], lane);
-      const double error =
-          std::abs(actual - expected) / (1.0 + std::abs(expected));
-      if (!std::isfinite(actual) || !std::isfinite(expected) ||
-          error > 64 * std::numeric_limits<float>::epsilon())
-        throw std::runtime_error("GLM verification failed before timing: " +
-                                 name);
-      max_error = std::max(max_error, error);
-    }
-  const auto measure = [](const auto &call, int repetitions) {
-    const auto start = std::chrono::steady_clock::now();
-    for (int repeat = 0; repeat < repetitions; ++repeat)
-      call();
-    return std::chrono::duration<double, std::nano>(
-               std::chrono::steady_clock::now() - start)
-        .count();
-  };
-  int repetitions = 1;
-  while (repetitions < (1 << 24)) {
-    const double m3_time = measure(m3_call, repetitions);
-    const double glm_time = measure(glm_call, repetitions);
-    if (std::min(m3_time, glm_time) >= config.min_sample_ms * 1e6)
-      break;
-    repetitions *= 2;
-  }
-  std::vector<double> m3_times, glm_times;
-  for (int sample = 0; sample < config.samples; ++sample) {
-    double m3_time, glm_time;
-    if (sample % 2 == 0) {
-      m3_time = measure(m3_call, repetitions);
-      glm_time = measure(glm_call, repetitions);
-    } else {
-      glm_time = measure(glm_call, repetitions);
-      m3_time = measure(m3_call, repetitions);
-    }
-    const double objects = static_cast<double>(config.count) * repetitions;
-    m3_time /= objects;
-    glm_time /= objects;
-    m3_times.push_back(m3_time);
-    glm_times.push_back(glm_time);
-    if (config.raw)
-      std::println(config.raw, "{},{},{},{:.12g},{:.12g}", name, sample,
-                   sample % 2 == 0 ? "M3-first" : "GLM-first", m3_time,
-                   glm_time);
-  }
+  for (const auto &call : calls)
+    call(1);
+  verify();
+  const auto [reps, times] = sample(config, name, calls);
+  const double max_error = verify();
   double m3_sum = 0, glm_sum = 0;
   for (std::size_t i = 0; i < config.count; ++i)
     for (int lane = 0; lane < components<MO>(); ++lane) {
       m3_sum += element(mo[i], lane);
       glm_sum += element(go[i], lane);
     }
-  result_sink = m3_sum + glm_sum;
-  std::sort(m3_times.begin(), m3_times.end());
-  std::sort(glm_times.begin(), glm_times.end());
-  const auto middle = config.samples / 2;
-  std::println("{},{},{},{},{:.9f},{:.9f},{:.9f},{:.9f},{:.9f},{:.9f},{:.9f},{:"
-               ".9f},{:.9f},{:.9f}",
-               name, config.count, repetitions, config.samples,
-               m3_times[middle], glm_times[middle],
-               m3_times[middle] / glm_times[middle], m3_times.front(),
-               m3_times.back(), glm_times.front(), glm_times.back(), max_error,
-               m3_sum, glm_sum);
+  const auto &[m3, glm] = times;
+  std::println(std::cout, "{},{},{},{},{},{},{},{},{},{},{},{},{},{}", name,
+               config.count, reps, config.samples, m3.median(), glm.median(),
+               m3.median() / glm.median(), m3.ns.front(), m3.ns.back(),
+               glm.ns.front(), glm.ns.back(), max_error, m3_sum, glm_sum);
 }
 
 template <VectorOp Op, int L>
@@ -385,6 +305,8 @@ void vector_case(Config &config, std::string_view operation) {
     if constexpr (Op == VectorOp::reflect || Op == VectorOp::refract) {
       ga[i] = glm::normalize(ga[i]);
       gb[i] = glm::normalize(gb[i]);
+      if constexpr (Op == VectorOp::refract)
+        ga[i] = -ga[i];
     }
     ma[i] = test::as_m3(ga[i]);
     mb[i] = test::as_m3(gb[i]);
@@ -393,7 +315,8 @@ void vector_case(Config &config, std::string_view operation) {
            mb, ga, gb, vector_kernel<true, Op, L>, vector_kernel<false, Op, L>);
 }
 
-template <int L> void vector_core(Config &config) {
+template <int L>
+void vector_core(Config &config) {
   vector_case<VectorOp::add, L>(config, "add");
   vector_case<VectorOp::subtract, L>(config, "subtract");
   vector_case<VectorOp::multiply, L>(config, "multiply");
@@ -437,7 +360,8 @@ void matrix_case(Config &config, std::string_view operation) {
            mb, ga, gb, matrix_kernel<true, Op, N>, matrix_kernel<false, Op, N>);
 }
 
-template <int N> void matrix_core(Config &config) {
+template <int N>
+void matrix_core(Config &config) {
   matrix_case<MatrixOp::add, N>(config, "add");
   matrix_case<MatrixOp::multiply, N>(config, "multiply");
   matrix_case<MatrixOp::component_multiply, N>(config, "component_multiply");
@@ -453,12 +377,4 @@ template <int N> void matrix_core(Config &config) {
 
 } // namespace
 
-inline std::string compiler_version() {
-#if defined(__clang__)
-  return __clang_version__;
-#elif defined(_MSC_VER)
-  return std::format("MSVC {}", _MSC_FULL_VER);
-#else
-  return __VERSION__;
 #endif
-}

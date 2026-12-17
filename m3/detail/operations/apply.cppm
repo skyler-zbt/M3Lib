@@ -1,4 +1,3 @@
-
 export module m3.detail.operations.apply;
 
 import std;
@@ -7,13 +6,17 @@ import m3.detail.concepts;
 import m3.detail.operations.ops;
 
 namespace m3::detail {
-template <typename Op, typename T>
-concept c_BinaryOp = std::regular_invocable<Op, T, T> &&
-                     std::convertible_to<std::invoke_result_t<Op, T, T>, T>;
 
 template <typename Op, typename T>
-concept c_UnaryOp = std::regular_invocable<Op, T> &&
-                    std::convertible_to<std::invoke_result_t<Op, T>, T>;
+concept c_BinaryOp = requires(const T &a, const T &b) {
+  { Op{}(a, b) } -> std::convertible_to<T>;
+};
+
+template <typename Op, typename T>
+concept c_UnaryOp = requires(const T &a) {
+  { Op{}(a) } -> std::convertible_to<T>;
+};
+
 } // namespace m3::detail
 
 export namespace m3::detail {
@@ -31,7 +34,7 @@ constexpr V &apply_binary_into(V &out, const V &a, const V &b) {
 template <typename Op, c_VectorLike V>
   requires c_BinaryOp<Op, typename V::value_type>
 constexpr V &apply_scalar_binary_right_into(V &out, const V &v,
-                                            typename V::value_type s) {
+                                            const typename V::value_type s) {
   for (int i = 0; i < V::dimension; ++i)
     out[i] = Op{}(v[i], s);
   return out;
@@ -39,7 +42,7 @@ constexpr V &apply_scalar_binary_right_into(V &out, const V &v,
 
 template <typename Op, c_VectorLike V>
   requires c_BinaryOp<Op, typename V::value_type>
-[[nodiscard("element-wise operation: discarding the result is likely a bug")]]
+[[nodiscard]]
 constexpr V apply_binary(const V &a, const V &b) {
   V result;
   constexpr int L = V::dimension;
@@ -69,7 +72,7 @@ constexpr V apply_binary(const V &a, const V &b) {
 
 template <typename Op, c_VectorLike V>
   requires c_UnaryOp<Op, typename V::value_type>
-[[nodiscard("element-wise operation: discarding the result is likely a bug")]]
+[[nodiscard]]
 constexpr V apply_unary(const V &a) {
   V result;
   constexpr int L = V::dimension;
@@ -97,8 +100,9 @@ constexpr V apply_unary(const V &a) {
 
 template <typename Op, c_VectorLike V>
   requires c_BinaryOp<Op, typename V::value_type>
-[[nodiscard("element-wise operation: discarding the result is likely a bug")]]
-constexpr V apply_scalar_binary_left(typename V::value_type s, const V &v) {
+[[nodiscard]]
+constexpr V apply_scalar_binary_left(const typename V::value_type s,
+                                     const V &v) {
   V result;
   constexpr int L = V::dimension;
   if constexpr (L == 1) {
@@ -125,8 +129,9 @@ constexpr V apply_scalar_binary_left(typename V::value_type s, const V &v) {
 
 template <typename Op, c_VectorLike V>
   requires c_BinaryOp<Op, typename V::value_type>
-[[nodiscard("element-wise operation: discarding the result is likely a bug")]]
-constexpr V apply_scalar_binary_right(const V &v, typename V::value_type s) {
+[[nodiscard]]
+constexpr V apply_scalar_binary_right(const V &v,
+                                      const typename V::value_type s) {
   V result;
   constexpr int L = V::dimension;
   if constexpr (std::is_same_v<Op, Div>) {

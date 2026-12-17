@@ -3,10 +3,12 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 test::Runner runner;
 using test::Q;
 
-template <int L, typename T, Q Qualifier> void vectors() {
+template <int L, typename T, Q Qualifier>
+void vectors() {
   using V = m3::Vec<L, T, Qualifier>;
   using G = test::GVec<L, T>;
   G ga{T{0}}, gb{T{0}};
@@ -15,21 +17,17 @@ template <int L, typename T, Q Qualifier> void vectors() {
     gb[i] = static_cast<T>(2 * (i + 2));
   }
   const auto a = test::as_m3<Qualifier>(ga), b = test::as_m3<Qualifier>(gb);
-  const auto into = [](int operation, V &out, const V &first,
-                       const V &second) -> V & {
+  const auto into = [](int operation, V &out, const V &first, const V &second) {
     if (operation == 0)
-      return m3::add_into(out, first, second);
+      return &m3::add_into(out, first, second) == &out;
     if (operation == 1)
-      return m3::subtract_into(out, first, second);
+      return &m3::subtract_into(out, first, second) == &out;
     if (operation == 2)
-      return m3::multiply_into(out, first, second);
-    if constexpr (std::is_integral_v<T>) {
-      runner.truth(m3::try_divide_into(out, first, second).has_value(),
-                   "checked divide_into succeeds");
-      return out;
-    } else {
-      return m3::divide_into(out, first, second);
-    }
+      return &m3::multiply_into(out, first, second) == &out;
+    if constexpr (std::is_integral_v<T>)
+      return m3::try_divide_into(out, first, second).has_value();
+    else
+      return &m3::divide_into(out, first, second) == &out;
   };
   for (int operation = 0; operation < 4; ++operation) {
     const G expected = operation == 0   ? ga + gb
@@ -37,11 +35,9 @@ template <int L, typename T, Q Qualifier> void vectors() {
                        : operation == 2 ? ga * gb
                                         : ga / gb;
     V out, first = a, second = b;
-    runner.truth(&into(operation, out, a, b) == &out,
-                 "into returns output reference");
-    runner.truth(&into(operation, first, first, b) == &first,
-                 "into aliases first input");
-    runner.truth(&into(operation, second, a, second) == &second,
+    runner.truth(into(operation, out, a, b), "write-back succeeds");
+    runner.truth(into(operation, first, first, b), "into aliases first input");
+    runner.truth(into(operation, second, a, second),
                  "into aliases second input");
     runner.vector(out, expected, "into result");
     runner.vector(first, expected, "into first alias result");
@@ -127,17 +123,24 @@ template <int L, typename T, Q Qualifier> void vectors() {
       rhs[i] = 0;
       const V original = rhs;
       const auto result = m3::try_divide_into(rhs, a, rhs);
-      runner.truth(
-          !result && result.error().reason == m3::DivideReason::zero_divisor &&
-              result.error().component == static_cast<std::size_t>(i),
-          "checked in-place division reports first invalid lane");
+      const auto failure = runner.with_context(
+          std::format("{} numerator={} divisor={} after={} expected lane={}",
+                      test::case_type<T>(L, Qualifier), a, original, rhs, i));
+      runner.truth(!result, "invalid divisor rejected");
+      if (!result) {
+        runner.check(std::to_underlying(result.error().reason),
+                     std::to_underlying(m3::DivideReason::zero_divisor),
+                     "division reason");
+        runner.check(result.error().component, i, "first invalid lane");
+      }
       runner.truth(rhs == original,
                    "checked division preserves aliased output on error");
     }
   }
 }
 
-template <int N, typename T, Q Qualifier> void matrices() {
+template <int N, typename T, Q Qualifier>
+void matrices() {
   test::GMat<N, T> ga{T{0}}, gb{T{0}};
   for (int c = 0; c < N; ++c)
     for (int r = 0; r < N; ++r) {
@@ -188,7 +191,8 @@ template <int N, typename T, Q Qualifier> void matrices() {
   }
 }
 
-template <Q Qualifier> constexpr auto constant_operations() {
+template <Q Qualifier>
+constexpr auto constant_operations() {
   m3::Vec<3, double, Qualifier> a{6.0, 12.0, 18.0};
   const m3::Vec<3, double, Qualifier> b{2.0, 3.0, 6.0};
   auto result = a / b;
@@ -202,7 +206,8 @@ template <Q Qualifier> constexpr auto constant_operations() {
   return result;
 }
 
-template <typename T, Q Qualifier> void type() {
+template <typename T, Q Qualifier>
+void type() {
   vectors<1, T, Qualifier>();
   vectors<2, T, Qualifier>();
   vectors<3, T, Qualifier>();
@@ -211,7 +216,9 @@ template <typename T, Q Qualifier> void type() {
   matrices<3, T, Qualifier>();
   matrices<4, T, Qualifier>();
 }
-template <Q Qualifier> void qualifier() {
+
+template <Q Qualifier>
+void qualifier() {
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();
@@ -229,7 +236,8 @@ template <Q Qualifier> void qualifier() {
                 "constexpr output and compound operations");
 }
 
-template <typename T> constexpr bool division_api() {
+template <typename T>
+constexpr bool division_api() {
   using V = m3::Vec<3, T>;
   if constexpr (std::floating_point<T>) {
     static_assert(requires(V &a, const V &b, T s) {
@@ -264,13 +272,15 @@ template <typename T> constexpr bool division_api() {
 }
 
 template <typename R>
+[[nodiscard]]
 constexpr bool has_error(const R &result, m3::DivideReason reason,
                          std::size_t component) {
   return !result && result.error().reason == reason &&
          result.error().component == component;
 }
 
-template <typename T> constexpr bool zero_divisors() {
+template <typename T>
+constexpr bool zero_divisors() {
   using V = m3::Vec<3, T>;
   const V a{T{7}, T{5}, T{3}}, b{T{2}};
   const auto quotient = m3::try_divide(a, b);
@@ -302,7 +312,8 @@ template <typename T> constexpr bool zero_divisors() {
          has_error(m3::try_divide(numerator, T{0}), zero, 0);
 }
 
-template <std::signed_integral T> constexpr bool signed_quotient_range() {
+template <std::signed_integral T>
+constexpr bool signed_quotient_range() {
   using V = m3::Vec<3, T>;
   const T min = std::numeric_limits<T>::min();
   const V a{T{-7}, min, T{1}};
@@ -334,7 +345,20 @@ static_assert(signed_quotient_range<signed char>() &&
 static_assert(signed_quotient_range<int>() &&
               signed_quotient_range<long long>());
 
+[[nodiscard]]
 int policy(std::string_view kind) {
+  if (kind == "vector-null")
+    return test::expect_abort([] {
+      const bool *ptr = nullptr;
+      const m3::Vec<3, bool> value{ptr};
+      (void)value;
+    });
+  if (kind == "matrix-null")
+    return test::expect_abort([] {
+      float *ptr = nullptr;
+      const m3::Mat2<float> value{ptr};
+      (void)value;
+    });
   if (kind == "vector-bounds")
     return test::expect_abort([] {
       m3::Vec<3, double> value;
@@ -369,6 +393,7 @@ int policy(std::string_view kind) {
 static_assert(!std::is_constructible_v<m3::Vec<2, int>, m3::Vec<3, int>>);
 static_assert(sizeof(m3::Vec<3, float>) ==
               sizeof(glm::vec<3, float, glm::packed_highp>));
+
 } // namespace
 
 int main(int argc, char *argv[]) {

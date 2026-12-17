@@ -1,4 +1,3 @@
-
 export module m3.matrix;
 
 export import m3.detail.qualifier;

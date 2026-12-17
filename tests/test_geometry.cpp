@@ -3,6 +3,7 @@ import m3;
 import m3.test.glm;
 
 namespace {
+
 using test::Q;
 test::Runner runner;
 
@@ -16,10 +17,15 @@ static_assert(m3::dot(m3::Vec<3, std::int64_t>{wide_max, wide_max, 1},
 constexpr auto cross16 = m3::cross(m3::Vec<3, std::uint16_t>{65534, 65533, 0},
                                    m3::Vec<3, std::uint16_t>{65535, 65534, 0});
 static_assert(cross16[0] == 0 && cross16[1] == 0 && cross16[2] == 1);
+constexpr m3::ivec3 edge_u{2, 0, 0}, edge_v{0, 3, 0};
+constexpr auto face_normal = m3::cross(edge_u, edge_v);
+static_assert(face_normal[2] == 6 && m3::dot(edge_u, face_normal) == 0 &&
+              m3::dot(edge_v, face_normal) == 0);
 static_assert(m3::reflect(m3::Vec<2, int>{int_max, 7},
                           m3::Vec<2, int>{1, 0})[0] == -int_max);
 
-template <int L, typename T, Q Qualifier> void vectors() {
+template <int L, typename T, Q Qualifier>
+void vectors() {
   test::GVec<L, T> ga{T{0}}, gb{T{0}}, gn{T{0}};
   constexpr int a_values[] = {2, -3, 4, -5};
   constexpr int b_values[] = {-4, 5, 2, -3};
@@ -74,7 +80,8 @@ template <int L, typename T, Q Qualifier> void vectors() {
   }
 }
 
-template <typename T, Q Qualifier> void cross() {
+template <typename T, Q Qualifier>
+void cross() {
   const test::GVec<3, T> ga{T{2}, T{-3}, T{4}}, gb{T{-4}, T{5}, T{2}};
   const auto a = test::as_m3<Qualifier>(ga), b = test::as_m3<Qualifier>(gb);
   if constexpr (std::is_integral_v<T>) {
@@ -95,7 +102,106 @@ template <typename T, Q Qualifier> void cross() {
   }
 }
 
-template <int L, typename T, Q Qualifier> void extremes() {
+template <typename T, Q Qualifier>
+void geometric_limits() {
+  using V2 = m3::Vec<2, T, Qualifier>;
+  using V3 = m3::Vec<3, T, Qualifier>;
+  using V4 = m3::Vec<4, T, Qualifier>;
+  const T tiny = std::numeric_limits<T>::denorm_min();
+  const V4 small{tiny};
+  runner.truth(m3::length(small) == T{2} * tiny &&
+                   m3::distance(small, V4{}) == T{2} * tiny,
+               "four minimum subnormals have norm two subnormal units");
+  const auto normalized = m3::normalize(small);
+  for (int i = 0; i < 4; ++i) {
+    runner.truth(normalized[i] == T{0.5}, "subnormal unit direction");
+  }
+
+  constexpr int exponent = (std::numeric_limits<T>::digits + 1) / 2;
+  volatile T coordinate = std::ldexp(T{1}, exponent) + T{1};
+  const V3 u{static_cast<T>(coordinate), static_cast<T>(coordinate), T{0}};
+  const V3 v{static_cast<T>(coordinate), static_cast<T>(coordinate), T{0}};
+  for (const V3 &parallel : {v, v * T{2}, v * T{-1}}) {
+    const auto normal = m3::cross(u, parallel);
+    runner.truth(normal[0] == T{0} && normal[1] == T{0} && normal[2] == T{0} &&
+                     m3::cross(parallel, u)[2] == T{0} &&
+                     m3::normalize(normal)[2] == T{0},
+                 "parallel vectors have no spurious normal");
+  }
+  constexpr T eps = std::numeric_limits<T>::epsilon();
+  const V3 a{T{1}, T{1}, T{0}}, b{T{1}, T{1} + eps, T{0}};
+  runner.truth(m3::cross(a, b)[2] == eps && m3::cross(b, a)[2] == -eps,
+               "small nonzero cross products preserve orientation");
+
+  constexpr T largest = std::numeric_limits<T>::max();
+  const V2 n{T{0}, T{1}};
+  const auto reflected = m3::reflect(V2{T{0}, largest}, n);
+  runner.truth(reflected[0] == T{0} && reflected[1] == -largest,
+               "reflection does not double a maximum projection");
+  const V2 oblique{T{3} / T{5}, T{4} / T{5}};
+  runner.vector(m3::reflect(V2{T{1}, T{0}}, oblique),
+                test::GVec<2, T>{T{7} / T{25}, T{-24} / T{25}},
+                "reflection about a slanted normal");
+
+  const V2 grazing = m3::normalize(V2{T{1}, T{-1} / T{10000}});
+  const auto front = m3::refract(grazing, n, T{1});
+  const auto back = m3::refract(-grazing, n, T{1});
+  runner.truth(front[0] == grazing[0] && front[1] == grazing[1] &&
+                   back[0] == -grazing[0] && back[1] == grazing[1],
+               "equal refractive indices preserve the front-facing normal");
+  const T ratio = std::ldexp(T{1}, 60);
+  runner.truth(m3::refract(-n, n, ratio) == -n &&
+                   m3::refract(-oblique, oblique, ratio) == -oblique,
+               "normal incidence with a large refractive index ratio");
+  const auto tangent = m3::refract(V2{T{1}, T{0}}, n, T{1});
+  runner.truth(tangent[0] == T{1} && tangent[1] == T{0},
+               "zero discriminant gives a tangent ray");
+}
+
+void transmission_angles() {
+  using V = m3::vec3;
+  const V normal{0.f, 1.f, 0.f};
+  for (float eta : {0.5f, 2.f / 3.f, 1.5f, 2.f}) {
+    for (float cosine : {0.1f, 0.5f, 0.74f, 0.75f, 0.9f, 0.999f}) {
+      const float sine = std::sqrt(1.f - cosine * cosine);
+      const V incident{sine, -cosine, 0.f};
+      const auto ray = m3::refract(incident, normal, eta);
+      const double k = 1. - double(eta) * eta * (1. - double(cosine) * cosine);
+      if (k < 0.) {
+        runner.truth(ray == V{}, "total reflection across index ratios");
+      } else {
+        runner.check(ray.x(), double(eta) * sine, "transmitted tangent");
+        runner.check(ray.y(), -std::sqrt(k), "transmitted normal");
+        runner.check(m3::length(ray), 1.f, "transmitted unit direction");
+      }
+    }
+  }
+}
+
+void critical_angle() {
+  const m3::vec2 incident{0.6f, -0.8f}, normal{0.f, 1.f};
+  volatile float above = 1.6666667461395264f;
+  const float below = std::nextafter(static_cast<float>(above), 1.f);
+  const auto transmitted = m3::refract(incident, normal, below);
+  const double d = incident[1];
+  const double k = 1.0 - static_cast<double>(below) * below * (1.0 - d * d);
+  runner.truth(transmitted[0] == 1.f && transmitted[1] < 0.f,
+               "transmission just below the critical angle");
+  runner.relative(transmitted[1], -std::sqrt(k),
+                  "normal component near the critical angle");
+  const auto total = m3::refract(incident, normal, static_cast<float>(above));
+  runner.truth(total[0] == 0.f && total[1] == 0.f,
+               "total reflection at the next representable ratio");
+  const auto nearly_normal = m3::normalize(m3::vec2{0x1p-13f, -1.f});
+  runner.truth(m3::refract(nearly_normal, normal, 0x1p14f) == m3::vec2{},
+               "a rounded unit cosine can hide total internal reflection");
+  runner.truth(m3::refract(nearly_normal, normal, 0x1p13f) ==
+                   m3::vec2{1.f, 0.f},
+               "a rounded unit cosine can still give a tangent ray");
+}
+
+template <int L, typename T, Q Qualifier>
+void extremes() {
   if constexpr (std::numeric_limits<long double>::max_exponent >
                 2 * std::numeric_limits<T>::max_exponent) {
     using V = m3::Vec<L, T, Qualifier>;
@@ -143,7 +249,8 @@ void span(const m3::Vec<1, T, Qualifier> &a, const m3::Vec<1, T, Qualifier> &b,
   runner.check(m3::distance(b, a), glm::distance(wb, wa), name);
 }
 
-template <Q Qualifier> void integral_extremes() {
+template <Q Qualifier>
+void integral_extremes() {
   const m3::Vec<2, int, Qualifier> large{50000, 0};
   runner.check(m3::length(large), glm::length(test::as_glm<long double>(large)),
                "int length range GLM");
@@ -189,7 +296,8 @@ template <Q Qualifier> void integral_extremes() {
       "bool distance extension GLM widened");
 }
 
-template <typename T, Q Qualifier> void transforms() {
+template <typename T, Q Qualifier>
+void transforms() {
   test::GMat<4, T> gm{T{1}};
   gm[0][0] = T{2};
   gm[1][1] = T{3};
@@ -218,15 +326,28 @@ template <typename T, Q Qualifier> void transforms() {
   runner.vector(m3::transform_point(matrix, p),
                 test::GVec<3, T>{gm * test::GVec<4, T>{gp, T{1}}},
                 "M3 policy: zero w returns xyz");
+  const T scale = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent - 3);
+  const m3::Mat4<T, Qualifier> scaled_identity{scale};
+  runner.truth(m3::transform_point(scaled_identity, p) == p,
+               "projection cancels a representable common scale");
+  if constexpr (std::numeric_limits<long double>::max_exponent >
+                2 * std::numeric_limits<T>::max_exponent + 2) {
+    const T huge = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent - 1);
+    const m3::Mat4<T, Qualifier> extreme{huge};
+    runner.truth(m3::transform_point(extreme, p) == p,
+                 "retry a non-finite homogeneous product");
+  }
 }
 
-template <typename T, Q Qualifier> void type() {
+template <typename T, Q Qualifier>
+void type() {
   vectors<1, T, Qualifier>();
   vectors<2, T, Qualifier>();
   vectors<3, T, Qualifier>();
   vectors<4, T, Qualifier>();
   cross<T, Qualifier>();
   if constexpr (std::is_floating_point_v<T>) {
+    geometric_limits<T, Qualifier>();
     extremes<1, T, Qualifier>();
     extremes<2, T, Qualifier>();
     extremes<3, T, Qualifier>();
@@ -235,14 +356,32 @@ template <typename T, Q Qualifier> void type() {
   }
 }
 
-template <Q Qualifier> void qualifier() {
+template <Q Qualifier>
+void qualifier() {
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();
   integral_extremes<Qualifier>();
 }
 
+template <typename T>
+void constant_norms() {
+  if constexpr (requires {
+                  typename std::bool_constant<(std::sqrt(T{4}) == T{2})>;
+                  typename std::bool_constant<(std::abs(T{-1}) == T{1})>;
+                  typename std::bool_constant<std::isfinite(T{1})>;
+                }) {
+    constexpr T tiny = std::numeric_limits<T>::denorm_min();
+    constexpr m3::Vec<4, T> v{tiny};
+    static_assert(m3::length(v) == T{2} * tiny);
+    static_assert(m3::normalize(v)[0] == T{0.5});
+  } else {
+    std::println("SKIP constexpr norms: missing constexpr math support");
+  }
+}
+
 void constant_results() {
+  constant_norms<float>();
   const auto integer_length = m3::length(m3::Vec<2, int>{50000, 0});
   runner.check(integer_length,
                glm::length(test::GVec<2, long double>{50000.0L, 0.0L}),
@@ -255,6 +394,7 @@ void constant_results() {
   runner.truth(m3::length(m3::Vec<1, float>{tiny}) == tiny,
                "length of minimum subnormal float");
 }
+
 } // namespace
 
 int main() {
@@ -263,5 +403,7 @@ int main() {
   qualifier<Q::aligned_medium>();
   qualifier<Q::aligned_high>();
   constant_results();
+  transmission_angles();
+  critical_angle();
   return runner.finish("Geometry GLM reference");
 }

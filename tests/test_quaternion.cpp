@@ -4,6 +4,7 @@ import m3.test.glm;
 import m3.test.directx;
 
 namespace {
+
 using m3::Qualifier;
 using m3::RotationError;
 
@@ -19,7 +20,8 @@ static_assert(!QuaternionElement<const float> &&
               !QuaternionElement<volatile float>);
 static_assert(std::same_as<m3::quat, m3::Quat<float>>);
 
-template <typename T, Qualifier Q> constexpr bool constant_algebra() {
+template <typename T, Qualifier Q>
+constexpr bool constant_algebra() {
   using Quat = m3::Quat<T, Q>;
   using V = m3::Vec<3, T, Q>;
   using M3 = m3::Mat3<T, Q>;
@@ -53,7 +55,8 @@ template <typename T, Qualifier Q> constexpr bool constant_algebra() {
          m3::to_mat3(identity) == M3{T{1}} && m3::to_mat4(identity) == M4{T{1}};
 }
 
-template <typename T, Qualifier Q> void rotation_cases() {
+template <typename T, Qualifier Q>
+void rotation_cases() {
   const auto context = runner.with_context(test::case_type<T>(4, Q));
   static_assert(constant_algebra<T, Q>());
   using Quat = m3::Quat<T, Q>;
@@ -156,7 +159,8 @@ template <typename T, Qualifier Q> void rotation_cases() {
                 "GLM oblique rotation matrix");
 }
 
-template <typename T, Qualifier Q> void normalization_cases() {
+template <typename T, Qualifier Q>
+void normalization_cases() {
   const auto context = runner.with_context(test::case_type<T>(4, Q));
   using Quat = m3::Quat<T, Q>;
   using V = m3::Vec<3, T, Q>;
@@ -255,12 +259,14 @@ void directx_reference() {
       "DirectXMath row-vector matrix transposed to column-vector convention");
 }
 
-template <Qualifier Q> void qualifier_cases() {
+template <Qualifier Q>
+void qualifier_cases() {
   rotation_cases<float, Q>();
   rotation_cases<double, Q>();
   normalization_cases<float, Q>();
   normalization_cases<double, Q>();
 }
+
 } // namespace
 
 int main() {

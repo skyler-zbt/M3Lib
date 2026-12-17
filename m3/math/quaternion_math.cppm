@@ -1,6 +1,7 @@
 export module m3.math:quaternion;
 
 import std;
+
 import m3.matrix;
 import m3.quaternion;
 import m3.vector;
@@ -15,6 +16,7 @@ enum class RotationError { zero_axis, zero_norm, non_finite_input };
 namespace m3::detail {
 
 template <int L, c_FloatingPoint T, Qualifier Q>
+[[nodiscard]]
 constexpr std::expected<Vec<L, T, Q>, RotationError>
 try_unit_components(const Vec<L, T, Q> &components,
                     RotationError zero_error) noexcept {
@@ -39,8 +41,10 @@ try_unit_components(const Vec<L, T, Q> &components,
 
 export namespace m3 {
 
+/// @brief Returns a unit quaternion or reports zero norm or non-finite input.
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr std::expected<Quat<T, Q>, RotationError>
+[[nodiscard]]
+constexpr std::expected<Quat<T, Q>, RotationError>
 try_normalize(const Quat<T, Q> &q) noexcept {
   const Vec<4, T, Q> components{q.x(), q.y(), q.z(), q.w()};
   const auto unit =
@@ -51,8 +55,13 @@ try_normalize(const Quat<T, Q> &q) noexcept {
   return Quat<T, Q>::from_xyzw(unit->x(), unit->y(), unit->z(), unit->w());
 }
 
+/// @brief Constructs a right-handed active rotation.
+/// @param axis Finite nonzero axis, normalized internally.
+/// @param radians Signed angle in radians.
+/// @return A unit quaternion or a zero-axis or non-finite-input error.
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr std::expected<Quat<T, Q>, RotationError>
+[[nodiscard]]
+constexpr std::expected<Quat<T, Q>, RotationError>
 try_from_axis_angle(const Vec<3, T, Q> &axis, T radians) noexcept {
   if (!std::isfinite(radians)) {
     return std::unexpected(RotationError::non_finite_input);
@@ -69,10 +78,13 @@ try_from_axis_angle(const Vec<3, T, Q> &axis, T radians) noexcept {
                                std::cos(half_angle));
 }
 
-// Rotation operations take a finite, unit-length quaternion (up to rounding).
+/// @brief Applies the active rotation to v. In a product the right factor acts
+/// first.
+/// @pre q is finite and has unit length up to rounding.
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr Vec<3, T, Q> rotate(const Quat<T, Q> &q,
-                                            const Vec<3, T, Q> &v) noexcept {
+[[nodiscard]]
+constexpr Vec<3, T, Q> rotate(const Quat<T, Q> &q,
+                              const Vec<3, T, Q> &v) noexcept {
   const Vec<3, T, Q> imaginary{q.x(), q.y(), q.z()};
   const auto perpendicular = cross(imaginary, v);
   const auto correction =
@@ -82,7 +94,8 @@ template <c_FloatingPoint T, Qualifier Q>
 }
 
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr Mat3<T, Q> to_mat3(const Quat<T, Q> &q) noexcept {
+[[nodiscard]]
+constexpr Mat3<T, Q> to_mat3(const Quat<T, Q> &q) noexcept {
   const T xx = q.x() * q.x(), yy = q.y() * q.y(), zz = q.z() * q.z();
   const T xy = q.x() * q.y(), xz = q.x() * q.z(), yz = q.y() * q.z();
   const T wx = q.w() * q.x(), wy = q.w() * q.y(), wz = q.w() * q.z();
@@ -96,7 +109,8 @@ template <c_FloatingPoint T, Qualifier Q>
 }
 
 template <c_FloatingPoint T, Qualifier Q>
-[[nodiscard]] constexpr Mat4<T, Q> to_mat4(const Quat<T, Q> &q) noexcept {
+[[nodiscard]]
+constexpr Mat4<T, Q> to_mat4(const Quat<T, Q> &q) noexcept {
   const auto rotation = to_mat3(q);
   Mat4<T, Q> result{T{1}};
   for (int c = 0; c < 3; ++c) {

@@ -1,189 +1,103 @@
-# GLM and DirectXMath reference tests
+# Regression tests
 
-The tests cover vector and matrix arithmetic, mathematical functions, output-parameter operations, and their edge cases. Numerical comparisons use the GLM checkout at `tests/third_party/glm` and the DirectXMath checkout at `tests/third_party/DirectXMath`. See the [test development history](DEV_HISTORY.md) for past test and benchmark results.
-
-Test cases import `std`, the public `m3` API they exercise, and the reference module they need. Both reference modules share the assertions and diagnostics in [m3.test.checks](support/reference_checks.cppm). [m3.test.glm](support/glm_reference.cppm) and [m3.test.directx](support/directxmath_reference.cppm) configure their scalar backends and include vendor headers in their global module fragments. They expose the library operations, type conversions and comparisons used by the suites. The quaternion suite imports both. The benchmark kernels call the same native library operations. Test and benchmark output uses `std::println`.
+Run commands from the M3Lib repository root. See [build options](../docs/BUILD.md) for toolchains, [performance comparisons](BENCHMARKS.md) for timing, and the [test history](DEV_HISTORY.md) for dated validation results.
 
 ## Running the tests
 
-From a clean checkout, prepare both reference libraries before running the tests. The scripts fetch the official repositories with Git. On a fresh checkout they default to GLM's `master` and DirectXMath's `main`.
+### Prepare references
 
-```bash
+Use Python 3.10 or newer and Git. For a full run, prepare both dependencies before building any test modules.
+
+```sh
 python tests/clone_glm.py
 python tests/clone_directxmath.py
 ```
 
-To reproduce a run, pass the full `glm_git_head` and `directxmath_git_head` from its `environment.json` to the corresponding script with `--ref`. Git must still serve those commits. Each script verifies the resulting HEAD. With an existing checkout, an explicit revision mismatch or a missing local ref produces an error. Omitting `--ref` reuses the existing revision and prints its ID. A run with recorded local changes also needs those changes to reproduce it.
+| Reference | Default checkout | Pinned commit |
+| --- | --- | --- |
+| [GLM](clone_glm.py) | `tests/third_party/glm` | `6f14f4792a0cde5d0cf2c910506724d61cb95834` |
+| [DirectXMath](clone_directxmath.py) | `tests/third_party/DirectXMath` | `d9639569f69b0c3557ccfeeccca0c84f251555ab` |
 
-The [GLM script](clone_glm.py) and [DirectXMath script](clone_directxmath.py) also accept a branch or tag. Use `--destination` for a separate checkout. The test build uses the paths under `tests/third_party`, so adjust the include paths when testing from a different destination.
+The [helper](reference_checkout.py) clones into a new or empty directory. Git must serve the requested revision. An existing checkout is checked locally for the repository root, origin, revision, required headers and changes. A mismatch stops the command and leaves the checkout alone. An older checkout may point to a different revision.
 
-For a single suite, prepare only the reference libraries it imports. The arithmetic suite needs GLM, the DirectXMath suite needs DirectXMath, and the quaternion suite needs both. The comparison controls in `test_reference_checks` run on their own.
+- To test a different revision, pass `--ref` with a full commit, branch or tag. For an existing checkout the name must resolve locally to its current HEAD. To try upstream changes separately use `--ref master --destination build/glm-next` for GLM or `--ref main --destination build/directx-next` for DirectXMath. These separate checkouts do not change the test inputs.
+- For a mirror, specify `--repository` with its URL or absolute local path. To test local work, pass `--allow-dirty` and preserve your patch with the results. The helper reports the actual HEAD. Builds alone do not enforce these checks.
+- The adapters include the headers under the paths above. For a non-Windows DirectXMath installation, provide `sal.h` as described by [DirectXMath](https://github.com/microsoft/DirectXMath#compiler-support). A partial installation can pass initial header detection and fail on a transitive include.
+- Run `python tests/test_reference_checkout.py` for offline controls using temporary local Git repositories.
 
-On non-Windows platforms, DirectXMath also requires a `sal.h` header on the include
-path; follow the upstream README's compiler-support instructions.
+### Xmake
 
-`test_directxmath.cpp` is an independent numerical reference test for `float`
-vectors of dimension 2–4 and 4×4 matrices, across all four M3 alignment qualifiers.
-It checks arithmetic, interpolation, dot products, lengths, normalization, 3D
-cross/reflection, both matrix multiplication orders, compound multiplication,
-inverse, both matrix-vector products, and point/direction transforms. Inputs are
-deterministic, finite and bounded; inverse fixtures are strictly diagonally
-dominant. This test does not cover the libraries' differing invalid-input policies.
+For MSVC Debug, the debug runtime can display an abort dialog before the guard's signal handler runs. Run the regular programs without arguments. For unattended guards, configure with `xmake f -c -m debug --toolchain=msvc --runtimes=MD` and run `xmake test -v "test_arithmetic/*" "test_common_math/*" "test_division_output/*"`. This retains `/Od` and uses the release runtime for those three programs.
 
-Conversions copy individual coefficients: M3 `(column, row)` maps to DirectXMath
-`[row][column]`. DirectXMath transforms row vectors, so references for M3's
-column-vector transforms explicitly transpose the reference matrix. No raw
-layout casts or assumptions about aligned padding are used. All compilers use
-DirectXMath's scalar backend (`_XM_NO_INTRINSICS_`). GLM reference tests and
-benchmarks also select its scalar backend (`GLM_FORCE_PURE`) while M3 has no
-explicit SIMD backend. Compiler auto-vectorization remains enabled under the
-normal build optimization settings. The DirectXMath test prints its backend.
-`benchmark_glm` compares M3 with GLM, and `benchmark_threeway` measures the common
-operations of all three libraries.
+For GCC, first select the Debug configuration for [Windows](../docs/BUILD.md#windows-gcc) or [Linux](../docs/BUILD.md#other-toolchains). Changing only `-m` can reuse another compiler from the Xmake cache. Run the Debug suite, then switch to Release.
 
-Run just this reference suite with `xmake test -v test_directxmath/*` (quote the
-pattern in shells that expand wildcards), or `mcpp test test_directxmath --strict`.
-
-### xmake regression tests
-
-`xmake test` builds the registered test programs and runs the numerical checks and nine guard cases. The guard fixtures handle `SIGABRT` in a subprocess. A guard case returns 0 on the expected signal, 1 if the operation returns normally, and 2 for unknown arguments. See the [test configuration](xmake.lua).
-
-```bash
-xmake f -m debug
+```sh
 xmake test -v
 xmake f -m release
 xmake test -v
 ```
 
-Benchmarks are explicit Release targets. The comparison scripts prepare their module scans and export a fresh compilation database with `xmake project -k compile_commands -t <benchmark-target> <output-directory>`. A library-only build and a Release regression run can each be invoked independently.
+The [test configuration](xmake.lua) registers ten default programs and eleven isolated guards. To select one suite, run for example `xmake test -v "test_directxmath/*"`. Only the adapters selected by that target are built. In Windows GCC Debug builds, test support modules use `-O1` to avoid duplicate standard-library format symbols. The tested library and test sources retain their Debug settings.
 
-If xmake cannot find MinGW on Windows, add `--mingw=<path-to-ucrt64>` to both configuration commands. See the [build requirements](../README.md#build).
+### mcpp
 
-### mcpp numerical and termination checks
-
-`mcpp test` discovers and runs each test program with its default arguments. The PowerShell 7 guard script obtains the executable paths and runtime environment from mcpp's launch documents. It checks that all three dispatchers reject an unknown argument with status 2, then runs the same nine guard cases as xmake. See the [project configuration](../mcpp.toml) and [guard script](run_mcpp_guards.ps1).
+In PowerShell 7, run the numerical tests and the [guard script](run_mcpp_guards.ps1) with the same toolchain and profile. These commands use the [manifest](../mcpp.toml) defaults. For a development build, replace `release` with `dev` in both commands.
 
 ```powershell
-mcpp test --profile dev --strict
 mcpp test --profile release --strict
-./tests/run_mcpp_guards.ps1 -Profile dev
+if ($LASTEXITCODE -ne 0) { throw 'Numerical tests failed' }
 ./tests/run_mcpp_guards.ps1 -Profile release
 ```
 
-mcpp enables the `test-support` feature automatically for `mcpp test`. It adds the three test modules and the [local reference header paths](reference_headers/mcpp.toml). The `benchmark` feature also enables `test-support`. Build both benchmark executables with `mcpp build --features benchmark --release --strict`. A default library build needs only `mcpp.toml` and the `m3/` source tree.
+For [local GCC](../docs/BUILD.md#mcpp), pass the same `path:<GCC root>` value to `mcpp test --toolchain` and to the script’s `-Toolchain` option. For offline use, add `--offline` and `-Offline` respectively.
 
-If you add a reference checkout after mcpp has already built the test modules, run `mcpp clean` once before rerunning the tests. mcpp can reuse a compiled adapter that saw no headers for that library.
+To select one default program, use `mcpp test test_geometry --strict` with your usual options. The `test-support` feature builds all three adapter modules even for a single test. A completely absent optional reference is allowed if the selected suite does not need it. After adding a missing checkout, use `mcpp clean` to rebuild previously cached adapters.
 
-### Benchmarks
+### Interpreting guard results
 
-Run the [three-library comparison script](run_threeway_comparison.ps1) with
-PowerShell 7 from the repository root. It configures Release, builds all
-targets, runs the Release regression tests, then runs
-`benchmark_threeway` serially. On Windows, pass `-Mingw` if you need to specify
-the MinGW root directory; supplying it also selects the MinGW toolchain.
+Each guard runs in its own process. The [fixture](support/reference_checks.cppm) handles `SIGABRT` and exits with status 0. Returning normally or failing to install the handler gives 1, an unknown option gives 2, and `std::terminate` gives 3. A failure to launch, a timeout or an unrelated crash fails verification.
 
-```powershell
-./tests/run_threeway_comparison.ps1
-# Example on Windows:
-# ./tests/run_threeway_comparison.ps1 -Mingw G:/msys2/ucrt64
-```
+| Program | Guard cases |
+| --- | --- |
+| `test_arithmetic` | Negating a matrix containing the signed minimum |
+| `test_common_math` | Reversed clamp bounds and absolute value of the signed minimum, each scalar and vector |
+| `test_division_output` | Vector and matrix typed null pointers, vector bounds, column bounds, row bounds, negating a vector containing the signed minimum |
 
-The three-library benchmark has 44 common cases: nine operations on each of
-vec2/vec3/vec4, six selected vector functions, and eleven mat4 operations. Its
-parameters are `-Count`, `-Samples`, `-MinSampleMs`, `-Cpu`, `-Mingw`, and
-`-OutputDirectory`. Defaults are 4,096 objects and 12 samples per case. Samples
-must be a multiple of six between 6 and 60 so that each library occupies each
-position equally often in the six execution orders. Calibration targets about
-12 ms for the fastest library; all three then use the same repetition count.
-The benchmark tries to pin execution to logical CPU 2, falls back to an allowed
-CPU when necessary, and stops if affinity cannot be set.
+The mcpp script first runs three invalid-argument controls. It requires status 2 from each dispatcher before running the eleven guards. Inspect `build/mcpp-validation/guards/<profile>/summary.json` for the selected options, executable paths, target configurations and process results. The launch logs record mcpp's reported compiler and target.
 
-The [two-library comparison script](run_glm_comparison.ps1) retains the broader
-71-case M3/GLM benchmark, including mat2/mat3 and additional mathematical
-functions. It also runs Debug and Release regression tests.
+## Planned toolchain check
 
-```powershell
-./tests/run_glm_comparison.ps1
-```
+A [manual Windows build on 2026-11-09](DEV_HISTORY.md#2026-11-09--check-windows-clang-compatibility) passed five of seven numerical suites with Clang and libstdc++. Full coverage of this combination is planned. The [Xmake target](../m3/xmake.lua) adds `c++` for the GNU-style Clang driver, so the test needs to verify that the headers, the `std` module and the final link all use libstdc++.
 
-Its defaults remain seven alternating-order samples, a batch of 4,096 objects,
-and a 12 ms calibration target for the faster implementation. Both benchmarks
-reuse the M3/GLM kernels in [benchmark_common.hpp](support/benchmark_common.hpp).
+The planned run covers the library, a separate program importing `std` and `m3`, the numerical tests and the guards. The report will list the Clang and libstdc++ versions and keep these measurements separate from the [libc++ results](DEV_HISTORY.md#2026-12-17--cross-toolchain-regressions-and-benchmarks).
 
 ## Reference results
 
-| Test file | GLM reference |
-| --- | --- |
-| `test_arithmetic.cpp` | Vector and matrix construction, arithmetic, and compound assignment |
-| `test_matrix.cpp` | `A * B`, `B * A`, matrix-vector multiplication, and homogeneous transforms |
-| `test_inverse.cpp` | `glm::inverse` for well-conditioned inputs, residuals on both sides, noncommuting multiplication orders, and failure results |
-| `test_common_math.cpp` | `mix`, `clamp`, `abs`, `sign`, `mod`, `smoothstep`, and other functions. M3's `lerp` corresponds to GLM's `mix`. |
-| `test_geometry.cpp` | Dot and cross products, norms, distance, normalization, reflection, and refraction |
-| `test_transcendental.cpp` | Trigonometric functions, angle conversions, exponential functions, logarithms, and square roots. M3's `atan2(y, x)` corresponds to GLM's `atan(y, x)`. |
-| `test_division_output.cpp` | Arithmetic references for division, output parameters, in-place updates, and special floating-point values, with separate checks for aliasing |
-| `test_reference_checks.cpp` | Known positive and negative controls for signed-zero and NaN comparisons |
+| Program | Required reference | Main coverage |
+| --- | --- | --- |
+| [test_reference_checks](test_reference_checks.cpp) | None | Comparator limits, NaNs, infinities, signed zeros, exact integers and nested context |
+| [test_arithmetic](test_arithmetic.cpp) | GLM | Construction, borrowed views, alignment, formatting, arithmetic, structured bindings |
+| [test_common_math](test_common_math.cpp) | GLM | Interpolation, bounds, sign, thresholds and remainder rounding |
+| [test_geometry](test_geometry.cpp) | GLM | Norms, signed spans, cancellation, critical angles and homogeneous projection |
+| [test_transcendental](test_transcendental.cpp) | GLM | Powers, logarithms, trigonometry, unequal arguments, axes, endpoints and angles |
+| [test_matrix](test_matrix.cpp) | GLM | Both vector product orders, matrix products, narrow scalar multiplication, transforms |
+| [test_division_output](test_division_output.cpp) | GLM | Aliasing, floating division, error order and write-back guarantees |
+| [test_inverse](test_inverse.cpp) | GLM | Pivoting, scaling, dependent inputs, residuals, errors and all-NaN fallback |
+| [test_directxmath](test_directxmath.cpp) | DirectXMath | Float vectors of length 2–4, order-4 matrices, inverse and transforms |
+| [test_quaternion](test_quaternion.cpp) | Both | Hand-computed rotations, composition order, matrices, normalization and errors |
 
-Ordinary floating-point inputs are checked against GLM at the same precision. Comparisons use floating-point tolerances. Tests check the sign of zero separately in cases where it matters, including division and `atan2`.
+The numerical suites import `m3`. [GLM](support/glm_reference.cppm) uses `GLM_FORCE_PURE` and [DirectXMath](support/directxmath_reference.cppm) uses `_XM_NO_INTRINSICS_`. Auto-vectorization can still occur. M3 entry `(column, row)` maps to DirectXMath `[row][column]`. Its row-vector transforms require transposing M3's matrix. The adapters copy coefficients individually so padding stays outside comparisons.
 
-Tests for very large and very small norms and functions evaluated over wide intervals use GLM with `long double` as a wider reference type. This avoids mistaking intermediate overflow in a same-precision GLM calculation for a defect in M3. Very small nonzero lengths use relative error so that a zero result fails the check. Extended integer geometry cases also use wider GLM calculations for reference values. If the platform's `long double` lacks sufficient exponent range or precision, the affected extreme-value cases print `SKIP`.
+The [comparator](support/reference_checks.cppm) checks integer pairs exactly. The default floating tolerance is `64 × epsilon(Actual) × max(1, abs(expected))`. Relative checks replace the last factor with `abs(expected)`. Tiny results, signed zeros, non-finite values and exact regression inputs have separate checks. A reported check count includes repeated configurations and individual components.
 
-The local GLM checkout uses double-precision literals for angle conversion constants. Tests compare `long double` angle conversions at the precision GLM can provide, while M3 retains its own precision.
+`SKIP` identifies unavailable reference precision, exponent range or constant evaluation. GLM's scalar `long double` angle comparisons use double precision. The vector half-turn checks use an independent hexadecimal literal rounded to component precision. The rotation suite instantiates float and double. Only compile-time assertions establish constant evaluation.
 
 ## M3-specific checks
 
-| M3 behavior | Check |
-| --- | --- |
-| Floating-point division follows scalar division in each component | Check signed infinities, NaNs and unaffected components for zero divisors |
-| Integral division uses `try_divide`, `try_divide_into` or matrix `try_component_divide` | Check zero divisors and signed minimum divided by −1, the first failing component in storage order, and preservation of the output on failure |
-| Matrix scalar `/` and `/=` and matrix inversion require floating-point elements | Check the accepted and rejected interfaces at compile time |
-| On inversion failure, `inverse` fills every element with quiet NaN and `try_inverse` returns a reason | Check singular matrices, non-finite inputs and out-of-range calculations |
-| Out-of-bounds access terminates in Release builds as well | Run separate process checks for vector indices, matrix column indices, and matrix row indices |
-| Negating the minimum signed value terminates the process | Run separate process checks for vector and matrix negation |
-| Taking the absolute value of the minimum signed integer or clamping with a reversed bound raises the guard | Exercise scalar and vector inputs for each operation |
-| Normalizing a zero vector returns zero | Compare against an explicitly constructed GLM zero vector to check M3's policy |
-| A transformed homogeneous point with `w == 0` returns its `xyz` components | Compare with the `xyz` components of the GLM homogeneous product before the perspective divide |
-| Default-constructed vectors and matrices contain zeros | Compare against GLM values explicitly initialized to zero |
-| `*_into` returns a reference to the output and allows the output to alias either input exactly | Compare values with GLM and check reference identity and aliasing separately |
-| Packed layout by default and restrictions on dimension conversions | Check `sizeof`, construction constraints, and other static properties |
+- [Division](../docs/api/division.md) distinguishes reference-returning writes from `try_divide_into`. The latter returns `std::expected<void, DivideError>` and preserves the entire destination on failure, even when it aliases a divisor.
+- [Inversion](../docs/api/matrix.md#try_inverse) checks both entry points against reference values, including both multiplication orders, affine and projective transforms, and point recovery near singularity. Extreme inputs can produce different success decisions. The tests check error categories for `try_inverse` and all-NaN results for detected `inverse` failures.
+- For floating-point changes, compare builds with contraction enabled and disabled on a capable target. Keep the source, compiler, standard library, optimization level and test inputs fixed. Record the actual flags and any skipped checks.
 
-The matrix operators `*` and `*=` are checked against GLM matrix multiplication. `component_multiply` is checked against `glm::matrixCompMult`. GLM's matrix `/` multiplies by an inverse, so the reference for `component_divide` is built by dividing GLM column vectors individually.
+## Benchmarks
 
-Inversion tests use `glm::inverse` at the same precision for well-conditioned inputs. Extreme scales and nearly singular inputs also require checks of reference precision and product residuals. Compile-time cases check constant evaluation and the interface constraints for integer matrices. See the [inversion tests](test_inverse.cpp) and the [math development history](../m3/math/DEV_HISTORY.md#2026-11-09--floating-point-square-matrix-inversion).
-
-The tests compute `invB = inverse(B)`, then compare `A * invB` and `invB * A` with the corresponding GLM results. Noncommuting inputs distinguish the two paths and expose ordering errors that identity or diagonal matrices can hide.
-
-Tests judge results according to M3's defined behavior. Some cases involving integer overflow, invalid bounds for `smoothstep`, and NaN operand ordering remain outside that specification. Where NaN or signed-zero bit patterns are unspecified, as in some `min` and `max` cases, comparisons follow the function's defined semantics.
-
-## Benchmark results
-
-The three-library script writes to `build/threeway-comparison/` by default; the
-two-library script writes to `build/glm-comparison/`.
-
-- `release-tests.log` captures Release test output; the two-library script also produces `debug-tests.log`. Separate configuration and benchmark build logs retain the build commands and failures.
-- `results.csv` records the median, minimum, and maximum for each implementation, the M3/reference time ratios, checksums, and the result error for each benchmark.
-- `samples.csv` records raw samples and execution order.
-- `compile_commands.json` and `compile-commands.log` capture the compilation database exported for the Release benchmark and the export log. Look up `glm_reference.cppm` or `directxmath_reference.cppm` in the database for the reference module compilation commands.
-- `environment.json` records the CPU, the thread affinity actually used, both reference repository revisions, source hashes, and the actual compiler command lines.
-- `summary.md` contains the full benchmark table.
-
-Results are checked component by component against GLM before timing. Only the operations under test and common batch-dispatch overhead are timed. Allocation, input conversion, verification, and checksum calculation take place outside the timed region. Implementations receive the same meaningful input components, iteration counts, and optimization options at the call site. The two-library order alternates; the three-library order cycles through all six permutations.
-
-The three-library benchmark uses each library's native storage: packed M3 and
-GLM float vectors occupy 8/12/16 bytes for 2/3/4 components, while DirectXMath's
-four-lane vector occupies 16 bytes even for 2D/3D operations. Size and alignment
-are recorded in `benchmark-environment.txt`. Thus small-vector results include
-the different memory footprint and handling of unused lanes; they are not a
-same-layout arithmetic-only comparison. Library SIMD paths are disabled, while
-the compiler may still auto-vectorize these scalar kernels.
-
-For three-library matrix benchmarks, DirectXMath coefficients are transposed
-outside timing to express M3's column-vector convention. Matrix product order
-is adjusted in its kernel; the row-vector case prepares the corresponding
-untransposed input instead. Verification interprets the resulting storage in
-the same mathematical convention. The three-library matrix cases are 4×4 only.
-
-Benchmarks cover the default packed `float` types for vectors with two to four elements and square matrices of order two to four, plus selected common, trigonometric, exponential, and transform functions. Matrix component-wise multiplication and division use the GLM references described above.
-
-The `inverse` benchmark uses the same well-conditioned inputs for every implementation and times the entire inversion. The `multiply_precomputed_inverse_right/left` benchmarks use GLM to generate a shared inverse before timing. All implementations receive identical meaningful `float` bit patterns in their respective layouts and time `A * invB` and `invB * A` separately; these cases do not include inverse calculation.
-
-Results report batch throughput in ns per object. `M3/GLM > 1` or `M3/DirectXMath > 1` means M3 took longer than that reference. Comparisons apply to the recorded CPU, compiler, data size, and workload.
+For timing commands, parameters, sample validation and report interpretation see the [benchmark guide](BENCHMARKS.md) and [report columns](BENCHMARKS.md#reading-a-report). Benchmarks are separate from the default regression suite.

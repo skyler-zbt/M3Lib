@@ -1,9 +1,18 @@
-#if defined(_WIN32)
+#if !defined(M3_BENCH_WINDOWS) && !defined(M3_BENCH_LINUX)
+#if __has_include(<windows.h>)
+#define M3_BENCH_WINDOWS
+#elif __has_include(<linux/version.h>) && __has_include(<sched.h>)
+#define M3_BENCH_LINUX
+#endif
+#endif
+
+#if defined(M3_BENCH_WINDOWS)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 
-extern "C" int benchmark_pin_cpu(int preferred) {
+[[nodiscard]]
+int benchmark_pin_cpu(int preferred) {
   DWORD_PTR allowed = 0;
   DWORD_PTR system = 0;
   if (!GetProcessAffinityMask(GetCurrentProcess(), &allowed, &system))
@@ -24,10 +33,11 @@ extern "C" int benchmark_pin_cpu(int preferred) {
              ? selected
              : -1;
 }
-#elif defined(__linux__)
+#elif defined(M3_BENCH_LINUX)
 #include <sched.h>
 
-extern "C" int benchmark_pin_cpu(int preferred) {
+[[nodiscard]]
+int benchmark_pin_cpu(int preferred) {
   cpu_set_t allowed;
   CPU_ZERO(&allowed);
   if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
@@ -50,5 +60,8 @@ extern "C" int benchmark_pin_cpu(int preferred) {
   return sched_setaffinity(0, sizeof(target), &target) == 0 ? selected : -1;
 }
 #else
-extern "C" int benchmark_pin_cpu(int) { return -1; }
+[[nodiscard]]
+int benchmark_pin_cpu(int) {
+  return -1;
+}
 #endif

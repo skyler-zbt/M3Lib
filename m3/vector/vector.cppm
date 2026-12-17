@@ -1,4 +1,3 @@
-
 export module m3.vector;
 
 export import m3.detail.qualifier;

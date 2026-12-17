@@ -2,7 +2,8 @@ export module m3.vector.base;
 
 import std;
 
-import m3.detail;
+import m3.detail.concepts;
+import m3.detail.qualifier;
 import m3.vector.storage;
 
 export namespace m3::detail {
@@ -12,7 +13,6 @@ template <int L, c_Arithmetic T, Qualifier Q>
 class VectorBase {
 public:
   VectorBase() = default;
-  VectorBase(const VectorBase &) = default;
 
   template <int M>
     requires(M != L)
@@ -22,7 +22,9 @@ public:
     m_storage.m_data.fill(scalar);
   }
 
-  // Pointer callers must supply at least L elements in one scalar array.
+  /// @brief Copies L elements into the object.
+  /// @pre ptr points to at least L elements of one scalar array.
+  /// @note A null pointer calls std::abort. The length is unchecked.
   template <typename P>
     requires(std::is_pointer_v<std::remove_cvref_t<P>> &&
              std::convertible_to<P, const T *>)
@@ -31,6 +33,12 @@ public:
       std::abort();
     std::copy_n(ptr, L, m_storage.m_data.begin());
   }
+
+  /// @brief Prevents a mismatched pointer from selecting the bool constructor.
+  template <typename P>
+    requires(std::same_as<T, bool> && c_PointerArgument<P> &&
+             !std::convertible_to<P, const T *>)
+  explicit VectorBase(P &&) = delete;
 
   template <std::size_t N>
     requires(N >= L)
@@ -51,16 +59,24 @@ public:
   constexpr explicit VectorBase(std::span<U, N> values) noexcept
       : VectorBase(values.data()) {}
 
-  [[nodiscard]] constexpr T *value_ptr() & noexcept {
+  /// @return A borrowed pointer to the first of L contiguous elements.
+  [[nodiscard]]
+  constexpr T *value_ptr() & noexcept {
     return m_storage.m_data.data();
   }
-  [[nodiscard]] constexpr const T *value_ptr() const & noexcept {
+
+  [[nodiscard]]
+  constexpr const T *value_ptr() const & noexcept {
     return m_storage.m_data.data();
   }
+
   const T *value_ptr() const && = delete;
 
-  constexpr decltype(auto) operator[](this auto &&self, std::size_t i) noexcept
-  /* pre(i < static_cast<std::size_t>(L)) */ {
+  /// @return A borrowed component reference for lvalues, a copy for rvalues.
+  /// @note An out-of-range index calls std::abort.
+  [[nodiscard]]
+  constexpr decltype(auto) operator[](this auto &&self,
+                                      std::size_t i) noexcept {
     if (i >= static_cast<std::size_t>(L)) [[unlikely]]
       std::abort();
     if constexpr (std::is_lvalue_reference_v<decltype(self)>)
