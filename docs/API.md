@@ -15,6 +15,14 @@ import m3;
 
 **Reading an entry** Each link opens a declaration or expression table with its requirements. Adjacent overloads share parameter and return descriptions. Short declarations omit template parameters deduced from `V` and `M`, inherited implementation details and diagnostic attributes. Complete examples start with `import`.
 
+## Choosing between ordinary and `try_` functions
+
+When both forms accept the same input, choose either one. For a floating-point square matrix `m`, use [`inverse(m)`](api/matrix.md#inverse) if subsequent calculations can tolerate NaNs on failure. Use [`try_inverse(m)`](api/matrix.md#try_inverse) to skip an object or report why the operation failed.
+
+A `try_` function performs the full operation and returns a `std::expected`. Use the result directly on success or read `.error()` on failure. [`try_divide_into`](api/division.md#try_divide_into) writes to its output only when every quotient is valid. On failure the output stays unchanged.
+
+The available forms depend on the input type. For example, [integer division](api/division.md) offers only the `try_` form.
+
 ## Types, access and lifetime
 
 | Name | Description |
@@ -48,7 +56,7 @@ import m3;
 | Name | Description |
 | --- | --- |
 | [`DivideError`](api/division.md#divideerror-dividereason) [`DivideReason`](api/division.md#divideerror-dividereason) | Reason and index of the first invalid quotient |
-| [`try_divide`](api/division.md#try_divide) | Checked vector or scalar integer division |
+| [`try_divide`](api/division.md#try_divide) | Divide integer vectors component by component, or an integer vector or matrix by an integer scalar |
 | [`try_component_divide`](api/division.md#try_component_divide) | Checked integer matrix quotients |
 | [`try_divide_into`](api/division.md#try_divide_into) | Write only if every integer quotient is valid |
 | [`add_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`subtract_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`multiply_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Write a vector and return it by reference |
@@ -67,7 +75,9 @@ import m3;
 | [`Quat`](api/rotation.md#quat) [`quat`](api/rotation.md#quat) | Quaternion type and single-precision alias |
 | [`from_xyzw`](api/rotation.md#from_xyzw) [`to_xyzw`](api/rotation.md#to_xyzw) [`x/y/z/w`](api/rotation.md#components) | Raw coefficients and accessors |
 | [`operator*`](api/rotation.md#product) [`conjugate`](api/rotation.md#conjugate) | Hamilton product and conjugation |
-| [`RotationError`](api/rotation.md#rotationerror) [`try_normalize`](api/rotation.md#try_normalize) [`try_from_axis_angle`](api/rotation.md#try_from_axis_angle) | Checked construction of unit quaternions |
+| [`RotationError`](api/rotation.md#rotationerror) | Errors in quaternion normalization and axis-angle construction |
+| [`try_normalize`](api/rotation.md#try_normalize) | Return a normalized quaternion or an error |
+| [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) | Construct a unit quaternion from an axis and an angle in radians |
 | [`rotate`](api/rotation.md#rotate) [`to_mat3`](api/rotation.md#to_mat3) [`to_mat4`](api/rotation.md#to_mat4) | Rotate a vector or obtain a rotation matrix |
 | [`transform_point`](api/rotation.md#transform_point) [`transform_direction`](api/rotation.md#transform_direction) | Apply a homogeneous matrix to a point or direction |
 

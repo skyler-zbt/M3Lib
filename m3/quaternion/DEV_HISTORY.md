@@ -25,3 +25,7 @@ The first implementation, recorded on 2026-12-10 in commit `235bbb2`, included `
 ### 2026-12-09 · Confirm quaternion storage for future Transform orientation
 
 The proposed `Transform` design uses a unit quaternion to store orientation for composition and serialization. Euler angles serve as an input, editing and display format. The proposal left the axis order, choice of fixed or moving axes, output ranges and handling of singular orientations open. The initial quaternion API did not include `Transform` or Euler conversions.
+
+### 2026-12-18 · Identify the quaternion in the axis-angle function name
+
+The free function `try_from_axis_angle` became [`try_quat_from_axis_angle`](../../docs/api/rotation.md#try_quat_from_axis_angle). Its name makes the quaternion result clear even when the caller uses `auto`. Axis normalization, angle units and error handling stayed the same.

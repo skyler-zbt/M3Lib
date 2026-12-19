@@ -222,6 +222,12 @@ void failures() {
   input(1, 1) = std::numeric_limits<double>::denorm_min();
   check(input, m3::InverseError::out_of_range,
         "inverse outside representable range");
+
+  // The first reciprocal overflows. Scaling exposes the next zero pivot.
+  input(0, 0) = std::numeric_limits<double>::denorm_min();
+  input(1, 1) = 0.0;
+  check(input, m3::InverseError::zero_pivot,
+        "column scaling reports the failure detected on retry");
 }
 
 template <int N, typename T>

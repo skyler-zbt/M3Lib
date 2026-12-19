@@ -143,8 +143,10 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 | --- | --- |
 | `non_finite_input` | 输入含无穷或 NaN。 |
 | `zero_pivot` | 消元在工作精度下遇到零主元。 |
-| `out_of_range` | 检测到的范围问题无法解决，包括按列缩放重试仍失败的情况。 |
+| `out_of_range` | 求逆过程中检测到溢出、下溢导致的精度损失或缩放时的数据丢失。 |
 | `unreliable_result` | 候选逆矩阵未通过双侧残差复核。 |
+
+遇到 `out_of_range` 时，函数可能按列缩放后重试。若重试仍失败，返回重试时检测到的错误。例如，缩放后遇到零主元会返回 `zero_pivot`。
 
 **残差复核** 设输入为 `A`，候选逆矩阵为 `X`，`max_abs` 表示元素绝对值的最大值。当 `N² × max_abs(A) × max_abs(X) × ε` 达到或超过 1 时，函数对 `float` 输入用 `double` 累加，其他输入用 `long double` 累加，检查 `I - A * X` 和 `I - X * A`。若累加类型与输入类型的精度相同，复核会补偿乘法和加法的舍入误差。两个残差矩阵的每一行均须满足元素绝对值之和小于 1。这里 `ε` 为 `std::numeric_limits<T>::epsilon()`。
 
@@ -174,7 +176,7 @@ int main() {
 [4, 3]
 ```
 
-**注** 成功时，`*inv` 已经是逆矩阵，可以直接使用，无需再调用 `inverse(scale)`。
+**注** 成功时，`*inv` 已经是逆矩阵，可以直接使用。若允许失败时得到 NaN，可将整个 `if` 语句替换为 `std::println("{}", m3::inverse(scale) * screen);`。
 
 ## inverse
 

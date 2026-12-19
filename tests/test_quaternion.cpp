@@ -62,13 +62,20 @@ void rotation_cases() {
   using Quat = m3::Quat<T, Q>;
   using V = m3::Vec<3, T, Q>;
   using G = test::GVec<3, T>;
+  using Result = std::expected<Quat, RotationError>;
+  static_assert(requires(const Quat &q, const V &axis, T angle) {
+    { m3::try_normalize(q) } noexcept -> std::same_as<Result>;
+    {
+      m3::try_quat_from_axis_angle(axis, angle)
+    } noexcept -> std::same_as<Result>;
+  });
   constexpr T half_pi = std::numbers::pi_v<T> / T{2};
   const V x{T{1}, T{0}, T{0}}, y{T{0}, T{1}, T{0}}, z{T{0}, T{0}, T{1}};
 
-  const auto qx = m3::try_from_axis_angle(x, half_pi);
-  const auto qy = m3::try_from_axis_angle(y, half_pi);
-  const auto qz = m3::try_from_axis_angle(z * T{2}, half_pi);
-  const auto negative_z = m3::try_from_axis_angle(z, -half_pi);
+  const auto qx = m3::try_quat_from_axis_angle(x, half_pi);
+  const auto qy = m3::try_quat_from_axis_angle(y, half_pi);
+  const auto qz = m3::try_quat_from_axis_angle(z * T{2}, half_pi);
+  const auto negative_z = m3::try_quat_from_axis_angle(z, -half_pi);
   runner.truth(qx && qy && qz && negative_z,
                "finite axis-angle inputs accepted");
   if (!qx || !qy || !qz || !negative_z)
@@ -82,7 +89,7 @@ void rotation_cases() {
 
   // At these angles sin(radians) rounds to radians in both float and double.
   for (const T radians : {T{0x1p-30}, T{-0x1p-30}}) {
-    const auto small = m3::try_from_axis_angle(z, radians);
+    const auto small = m3::try_quat_from_axis_angle(z, radians);
     runner.truth(small.has_value(), "tiny Z angle accepted");
     if (!small)
       continue;
@@ -118,12 +125,12 @@ void rotation_cases() {
   runner.vector(m3::transform_direction(affine, y), G{T{1}, T{0}, T{0}},
                 "Mat4 direction integration");
 
-  const auto zero_angle = m3::try_from_axis_angle(z, T{0});
+  const auto zero_angle = m3::try_quat_from_axis_angle(z, T{0});
   runner.truth(zero_angle && zero_angle->to_xyzw() == Quat{}.to_xyzw(),
                "zero angle with a valid axis");
 
   const V oblique_axis{T{2}, T{3}, T{-6}};
-  const auto quarter_turn = m3::try_from_axis_angle(oblique_axis, half_pi);
+  const auto quarter_turn = m3::try_quat_from_axis_angle(oblique_axis, half_pi);
   runner.truth(quarter_turn.has_value(), "oblique quarter turn accepted");
   if (!quarter_turn)
     return;
@@ -149,7 +156,7 @@ void rotation_cases() {
   const G glm_input{T{2}, T{-3}, T{5}};
   const T angle = T{3} / T{10};
   const auto glm_q = glm::angleAxis(angle, glm_axis);
-  const auto m3_q = m3::try_from_axis_angle(oblique_axis, angle);
+  const auto m3_q = m3::try_quat_from_axis_angle(oblique_axis, angle);
   runner.truth(m3_q.has_value(), "oblique axis accepted");
   if (!m3_q)
     return;
@@ -175,7 +182,7 @@ void normalization_cases() {
 
   constexpr int steps = 128;
   const auto step =
-      m3::try_from_axis_angle(V{T{0}, T{0}, T{1}}, half_pi / steps);
+      m3::try_quat_from_axis_angle(V{T{0}, T{0}, T{1}}, half_pi / steps);
   runner.truth(step.has_value(), "pose update accepted");
   if (step) {
     Quat pose{};
@@ -196,14 +203,19 @@ void normalization_cases() {
   const auto zero = m3::try_normalize(Quat::from_xyzw(T{0}, -T{0}, T{0}, T{0}));
   runner.truth(!zero && zero.error() == RotationError::zero_norm,
                "all-zero quaternion rejected");
-  const auto zero_axis = m3::try_from_axis_angle(V{}, T{0});
+  const auto zero_axis = m3::try_quat_from_axis_angle(V{}, T{0});
   runner.truth(!zero_axis && zero_axis.error() == RotationError::zero_axis,
                "zero axis rejected at zero angle");
+  const auto invalid_both = m3::try_quat_from_axis_angle(V{}, nan);
+  runner.truth(!invalid_both &&
+                   invalid_both.error() == RotationError::non_finite_input,
+               "non-finite angle takes precedence over zero axis");
   for (T invalid : {inf, -inf, nan}) {
     const auto q =
         m3::try_normalize(Quat::from_xyzw(T{0}, invalid, T{0}, T{1}));
-    const auto axis = m3::try_from_axis_angle(V{T{1}, invalid, T{0}}, half_pi);
-    const auto angle = m3::try_from_axis_angle(x, invalid);
+    const auto axis =
+        m3::try_quat_from_axis_angle(V{T{1}, invalid, T{0}}, half_pi);
+    const auto angle = m3::try_quat_from_axis_angle(x, invalid);
     runner.truth(!q && q.error() == RotationError::non_finite_input,
                  "non-finite quaternion rejected");
     runner.truth(!axis && axis.error() == RotationError::non_finite_input,
@@ -218,7 +230,7 @@ void normalization_cases() {
     const auto q =
         m3::try_normalize(Quat::from_xyzw(T{0}, T{0}, -scale, -scale));
     const auto from_axis =
-        m3::try_from_axis_angle(V{T{0}, T{0}, scale}, half_pi);
+        m3::try_quat_from_axis_angle(V{T{0}, T{0}, scale}, half_pi);
     runner.truth(q.has_value(), "extreme finite quaternion accepted");
     runner.truth(from_axis.has_value(), "extreme finite axis accepted");
     if (q) {
@@ -239,8 +251,8 @@ void directx_reference() {
   namespace dx = test::dx_ref;
   const m3::vec3 axis_x{1.0f, 0.0f, 0.0f};
   const m3::vec3 axis_y{0.0f, 1.0f, 0.0f};
-  const auto qx = m3::try_from_axis_angle(axis_x, dx::half_pi);
-  const auto qy = m3::try_from_axis_angle(axis_y, dx::half_pi);
+  const auto qx = m3::try_quat_from_axis_angle(axis_x, dx::half_pi);
+  const auto qy = m3::try_quat_from_axis_angle(axis_y, dx::half_pi);
   dx_runner.truth(qx && qy, "DirectXMath comparison inputs accepted");
   if (!qx || !qy)
     return;

@@ -14,7 +14,7 @@ Module `m3.quaternion` exports `Quat`, `quat`, `operator*` and `conjugate`. Modu
 | [`conjugate`](#conjugate) | Quaternion conjugate |
 | [`RotationError`](#rotationerror) | Failures reported by checked operations |
 | [`try_normalize`](#try_normalize) | Checks and normalizes a quaternion |
-| [`try_from_axis_angle`](#try_from_axis_angle) | Constructs a rotation from an axis and an angle |
+| [`try_quat_from_axis_angle`](#try_quat_from_axis_angle) | Constructs a unit quaternion from an axis and an angle |
 | [`rotate`](#rotate) | Rotates a three-dimensional vector |
 | [`to_mat3`](#to_mat3) | Converts a rotation to a 3×3 matrix |
 | [`to_mat4`](#to_mat4) | Embeds a rotation in a 4×4 matrix |
@@ -138,12 +138,12 @@ try_normalize(const Quat<T, Q>& q) noexcept;
 
 **Notes** Both checked operations scale the input by the largest absolute component before computing its norm. This handles very large finite coefficients and, with gradual underflow, nonzero subnormal inputs.
 
-## try_from_axis_angle
+## try_quat_from_axis_angle
 
 ```cpp
 template <c_FloatingPoint T, Qualifier Q>
 constexpr std::expected<Quat<T, Q>, RotationError>
-try_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
+try_quat_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
 ```
 
 **Parameters** `axis` is a finite nonzero axis. The function normalizes it. `radians` is a finite signed angle in radians. Use [`m3::radians`](transcendental.md#radians) for degree input.
@@ -170,8 +170,8 @@ import m3;
 
 int main() {
   const float angle = m3::radians(90.f);
-  const auto x = m3::try_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
-  const auto y = m3::try_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
+  const auto x = m3::try_quat_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
+  const auto y = m3::try_quat_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
   if (!x || !y)
     return 1;
   const m3::vec3 v{0.f, 1.f, 0.f};

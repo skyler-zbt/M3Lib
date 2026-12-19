@@ -104,6 +104,16 @@ void functions() {
                "atan2 negative-zero quadrant", true);
   runner.check(m3::atan2(negative_zero, T{1}), glm::atan(negative_zero, T{1}),
                "atan2 signed zero", true);
+  runner.vector(m3::atan2(V{negative_zero}, V{T{1}}), G{negative_zero},
+                "atan2 vector signed zero", true);
+  runner.vector(m3::atan2(V{zero}, V{T{-1}}), G{pi},
+                "atan2 vector positive-zero quadrant");
+  runner.vector(m3::atan2(V{negative_zero}, V{T{-1}}), G{-pi},
+                "atan2 vector negative-zero quadrant");
+  runner.vector(m3::pow(V{T{-2}}, V{T{3}}), G{T{-8}},
+                "pow vector negative base and odd exponent");
+  runner.vector(m3::sqrt(V{negative_zero}), G{negative_zero},
+                "sqrt vector signed zero", true);
 }
 
 template <typename T, Q Qualifier>

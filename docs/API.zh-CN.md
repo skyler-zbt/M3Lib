@@ -15,6 +15,14 @@ import m3;
 
 **查阅方法** 单击名称查看声明或表达式表及其约束。相邻重载共用参数和返回值说明。简写声明省略了从 `V` 和 `M` 推导的模板参数、继承实现细节及诊断属性。完整示例均以 `import` 开始。
 
+## 选择普通版或 `try_` 版
+
+同一种输入支持两种调用时，任选其一即可。以浮点方阵 `m` 为例，如果后续计算允许 NaN 传播，可直接用 [`inverse(m)`](api/matrix.zh-CN.md#inverse)。如果求逆失败时需要跳过当前对象或报告原因，用 [`try_inverse(m)`](api/matrix.zh-CN.md#try_inverse)。
+
+`try_` 函数执行完整运算，返回 `std::expected`。成功时直接使用结果，失败时用 `.error()` 读取原因。带输出参数的 [`try_divide_into`](api/division.zh-CN.md#try_divide_into) 只在全部分量求商成功后写回，失败时输出保持不变。
+
+可用的接口取决于输入类型。例如，[整数除法](api/division.zh-CN.md)只提供 `try_` 版。
+
 ## 类型、访问与生命周期
 
 | 名称 | 说明 |
@@ -48,7 +56,7 @@ import m3;
 | 名称 | 说明 |
 | --- | --- |
 | [`DivideError`](api/division.zh-CN.md#divideerror-dividereason) [`DivideReason`](api/division.zh-CN.md#divideerror-dividereason) | 首个无效商的原因及下标 |
-| [`try_divide`](api/division.zh-CN.md#try_divide) | 受检的整数向量除法或除以整数标量 |
+| [`try_divide`](api/division.zh-CN.md#try_divide) | 整数向量逐分量相除，或整数向量、矩阵除以整数标量 |
 | [`try_component_divide`](api/division.zh-CN.md#try_component_divide) | 受检的整数矩阵逐元素除法 |
 | [`try_divide_into`](api/division.zh-CN.md#try_divide_into) | 整数商全部有效才写回 |
 | [`add_into`](api/division.zh-CN.md#add_into-subtract_into-multiply_into-divide_into) [`subtract_into`](api/division.zh-CN.md#add_into-subtract_into-multiply_into-divide_into) [`multiply_into`](api/division.zh-CN.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.zh-CN.md#add_into-subtract_into-multiply_into-divide_into) | 写回向量并返回其引用 |
@@ -67,7 +75,9 @@ import m3;
 | [`Quat`](api/rotation.zh-CN.md#quat) [`quat`](api/rotation.zh-CN.md#quat) | 四元数及其单精度别名 |
 | [`from_xyzw`](api/rotation.zh-CN.md#from_xyzw) [`to_xyzw`](api/rotation.zh-CN.md#to_xyzw) [`x/y/z/w`](api/rotation.zh-CN.md#components) | 原始系数的构造、导出和访问 |
 | [`operator*`](api/rotation.zh-CN.md#product) [`conjugate`](api/rotation.zh-CN.md#conjugate) | 哈密顿积与共轭 |
-| [`RotationError`](api/rotation.zh-CN.md#rotationerror) [`try_normalize`](api/rotation.zh-CN.md#try_normalize) [`try_from_axis_angle`](api/rotation.zh-CN.md#try_from_axis_angle) | 检查输入并构造单位四元数 |
+| [`RotationError`](api/rotation.zh-CN.md#rotationerror) | 四元数归一化和轴角构造的错误原因 |
+| [`try_normalize`](api/rotation.zh-CN.md#try_normalize) | 返回归一化后的四元数或错误 |
+| [`try_quat_from_axis_angle`](api/rotation.zh-CN.md#try_quat_from_axis_angle) | 由转轴和以弧度表示的角度构造单位四元数 |
 | [`rotate`](api/rotation.zh-CN.md#rotate) [`to_mat3`](api/rotation.zh-CN.md#to_mat3) [`to_mat4`](api/rotation.zh-CN.md#to_mat4) | 旋转向量或导出旋转矩阵 |
 | [`transform_point`](api/rotation.zh-CN.md#transform_point) [`transform_direction`](api/rotation.zh-CN.md#transform_direction) | 用齐次矩阵变换点或方向 |
 

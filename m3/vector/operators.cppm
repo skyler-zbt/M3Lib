@@ -13,25 +13,25 @@ export namespace m3 {
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &add_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary_into<detail::Add>(out, a, b);
+  return detail::apply_binary_into(out, a, b, detail::Add{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &subtract_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
                                       const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary_into<detail::Sub>(out, a, b);
+  return detail::apply_binary_into(out, a, b, detail::Sub{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &multiply_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
                                       const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary_into<detail::Mul>(out, a, b);
+  return detail::apply_binary_into(out, a, b, detail::Mul{});
 }
 
 template <int L, std::floating_point T, Qualifier Q>
 constexpr Vec<L, T, Q> &divide_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
                                     const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary_into<detail::Div>(out, a, b);
+  return detail::apply_binary_into(out, a, b, detail::Div{});
 }
 
 /// @return Component quotients or the first failure in increasing index order.
@@ -79,76 +79,76 @@ template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator+(const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary<detail::Add>(a, b);
+  return detail::apply_binary(a, b, detail::Add{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator-(const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary<detail::Sub>(a, b);
+  return detail::apply_binary(a, b, detail::Sub{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator*(const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary<detail::Mul>(a, b);
+  return detail::apply_binary(a, b, detail::Mul{});
 }
 
 template <int L, std::floating_point T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
-  return detail::apply_binary<detail::Div>(a, b);
+  return detail::apply_binary(a, b, detail::Div{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator-(const Vec<L, T, Q> &a) noexcept {
-  return detail::apply_unary<detail::Neg>(a);
+  return detail::apply_unary(a, detail::Neg{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator*(const Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right<detail::Mul>(a, scalar);
+  return detail::apply_scalar_binary_right(a, scalar, detail::Mul{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator*(T scalar, const Vec<L, T, Q> &a) noexcept {
-  return detail::apply_scalar_binary_left<detail::Mul>(scalar, a);
+  return detail::apply_scalar_binary_left(scalar, a, detail::Mul{});
 }
 
 template <int L, std::floating_point T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right<detail::Div>(a, scalar);
+  return detail::apply_scalar_binary_right(a, scalar, detail::Div{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator+(const Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right<detail::Add>(a, scalar);
+  return detail::apply_scalar_binary_right(a, scalar, detail::Add{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator+(T scalar, const Vec<L, T, Q> &a) noexcept {
-  return detail::apply_scalar_binary_left<detail::Add>(scalar, a);
+  return detail::apply_scalar_binary_left(scalar, a, detail::Add{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator-(const Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right<detail::Sub>(a, scalar);
+  return detail::apply_scalar_binary_right(a, scalar, detail::Sub{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator-(T scalar, const Vec<L, T, Q> &a) noexcept {
-  return detail::apply_scalar_binary_left<detail::Sub>(scalar, a);
+  return detail::apply_scalar_binary_left(scalar, a, detail::Sub{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -177,22 +177,22 @@ constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a,
 
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator*=(Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right_into<detail::Mul>(a, a, scalar);
+  return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Mul{});
 }
 
 template <int L, std::floating_point T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right_into<detail::Div>(a, a, scalar);
+  return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Div{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator+=(Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right_into<detail::Add>(a, a, scalar);
+  return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Add{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator-=(Vec<L, T, Q> &a, T scalar) noexcept {
-  return detail::apply_scalar_binary_right_into<detail::Sub>(a, a, scalar);
+  return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Sub{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>

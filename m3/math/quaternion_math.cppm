@@ -62,7 +62,7 @@ try_normalize(const Quat<T, Q> &q) noexcept {
 template <c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr std::expected<Quat<T, Q>, RotationError>
-try_from_axis_angle(const Vec<3, T, Q> &axis, T radians) noexcept {
+try_quat_from_axis_angle(const Vec<3, T, Q> &axis, T radians) noexcept {
   if (!std::isfinite(radians)) {
     return std::unexpected(RotationError::non_finite_input);
   }

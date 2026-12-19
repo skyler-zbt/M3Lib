@@ -58,9 +58,9 @@ constexpr std::expected<void, DivideError>
 try_divide_into(V& out, const V& a, const V& b) noexcept;
 ```
 
-**Effects** Computes `try_divide(a, b)` before writing any component. `T` must satisfy `c_DivisionInteger`. `out` may be either input or both.
+**Parameters** `T` must satisfy `c_DivisionInteger`. `out` may refer to the same vector as either input or both.
 
-**Return value** On success the result has a value of type `void` and `out` contains the quotient. On failure it contains the error and **the entire output remains unchanged**. Check the result before calling `error()`.
+**Return value** Once every quotient is valid, the function writes them all to `out` and returns a successful `std::expected`. On failure, `error()` gives the first [division error](#divideerror-dividereason) and **the entire output remains unchanged**.
 
 ### Example
 

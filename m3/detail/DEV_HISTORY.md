@@ -34,4 +34,10 @@ Floating-point division began using native scalar division for each component. T
 
 ### 2026-12-17 · Check the shapes and calls used by shared helpers
 
-The [shape concepts](concepts.cppm) require compile-time dimensions and arithmetic elements. They accept vectors of length 1–4 and square matrices of order 2–4. A matrix column must meet the vector requirements, match the row count and use the matrix's element type. The [operation constraints](operations/apply.cppm) also check that the helper can construct the function object, call it with const operands and convert the result to the element type.
+The [shape concepts](concepts.cppm) require compile-time dimensions and arithmetic elements. They accept vectors of length 1–4 and square matrices of order 2–4. A matrix column must meet the vector requirements, match the row count and use the matrix's element type. At the time, the [operation constraints](operations/apply.cppm) also checked that the helper could construct the function object, call it with const operands and convert the result to the element type.
+
+### 2026-12-18 · Reuse scalar math functions for vector components
+
+The [`apply` helpers](operations/apply.cppm) now take a callable by const reference. The constraints check the call and its return type. This lets a lambda capture values such as the interpolation factor in `mix` or the two edges in `smoothstep`.
+
+Vector overloads in [trigonometry](../math/trig.cppm), [powers and logarithms](../math/exp.cppm) and [common functions](../math/common.cppm) reuse the scalar rules. Vector `clamp` checks the bounds once before applying `std::clamp` to each component. Vectors and matrices still share the [basic arithmetic operations](operations/ops.cppm).

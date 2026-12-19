@@ -16,6 +16,10 @@ static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
 static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
 static_assert(m3::step(0.5f, 0.5f) == 1.f);
 static_assert(m3::smoothstep(0.f, 1.f, 0.5f) == 0.5f);
+constexpr m3::vec3 samples{0.f, 2.f, 4.f};
+static_assert(m3::step(2.f, samples) == m3::vec3{0.f, 1.f, 1.f});
+static_assert(m3::smoothstep(1.f, 3.f, samples) == m3::vec3{0.f, 0.5f, 1.f});
+static_assert(m3::clamp(samples, 1.f, 3.f) == m3::vec3{1.f, 2.f, 3.f});
 
 template <int L, typename T, Q Qualifier>
 void floating() {
@@ -76,6 +80,19 @@ void floating() {
                      glm::mix(gx[i], gy[i], factor), "lerp scalar");
       }
     }
+  }
+  // Equal bounds select the second operand, including its zero sign.
+  for (T y : {T{0}, -T{0}}) {
+    const auto x = test::as_m3<Qualifier>(G{-y});
+    const auto bound = test::as_m3<Qualifier>(G{y});
+    runner.check(m3::abs(-y), -y, "abs signed zero", true);
+    runner.vector(m3::abs(x), G{-y}, "abs vector signed zero", true);
+    runner.check(m3::min(-y, y), y, "min signed tie", true);
+    runner.check(m3::max(-y, y), y, "max signed tie", true);
+    runner.vector(m3::min(x, bound), G{y}, "min vector signed tie", true);
+    runner.vector(m3::max(x, bound), G{y}, "max vector signed tie", true);
+    runner.vector(m3::min(x, y), G{y}, "min scalar bound signed tie", true);
+    runner.vector(m3::max(x, y), G{y}, "max scalar bound signed tie", true);
   }
   const T constant_mod = m3::mod(T{1}, static_cast<T>(0.1));
   volatile T runtime_one = T{1}, runtime_tenth = static_cast<T>(0.1);

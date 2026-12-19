@@ -5,59 +5,6 @@ import std;
 import m3.detail;
 import m3.vector;
 
-namespace m3::detail {
-
-struct Pow {
-  template <typename T>
-  constexpr T operator()(T x, T y) const noexcept {
-    return std::pow(x, y);
-  }
-};
-
-struct Exp {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return std::exp(x);
-  }
-};
-
-struct Log {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return std::log(x);
-  }
-};
-
-struct Exp2 {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return std::exp2(x);
-  }
-};
-
-struct Log2 {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return std::log2(x);
-  }
-};
-
-struct Sqrt {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return std::sqrt(x);
-  }
-};
-
-struct InverseSqrt {
-  template <typename T>
-  constexpr T operator()(T x) const noexcept {
-    return static_cast<T>(1) / std::sqrt(x);
-  }
-};
-
-} // namespace m3::detail
-
 export namespace m3 {
 
 template <c_FloatingPoint T>
@@ -70,7 +17,8 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> pow(const Vec<L, T, Q> &x,
                            const Vec<L, T, Q> &y) noexcept {
-  return detail::apply_binary<detail::Pow, Vec<L, T, Q>>(x, y);
+  return detail::apply_binary(x, y,
+                              [](T a, T b) noexcept { return m3::pow(a, b); });
 }
 
 template <c_FloatingPoint T>
@@ -82,7 +30,7 @@ constexpr T exp(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> exp(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::Exp, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v, [](T x) noexcept { return m3::exp(x); });
 }
 
 template <c_FloatingPoint T>
@@ -94,7 +42,7 @@ constexpr T log(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> log(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::Log, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v, [](T x) noexcept { return m3::log(x); });
 }
 
 template <c_FloatingPoint T>
@@ -106,7 +54,7 @@ constexpr T exp2(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> exp2(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::Exp2, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v, [](T x) noexcept { return m3::exp2(x); });
 }
 
 template <c_FloatingPoint T>
@@ -118,7 +66,7 @@ constexpr T log2(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> log2(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::Log2, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v, [](T x) noexcept { return m3::log2(x); });
 }
 
 template <c_FloatingPoint T>
@@ -130,7 +78,7 @@ constexpr T sqrt(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> sqrt(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::Sqrt, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v, [](T x) noexcept { return m3::sqrt(x); });
 }
 
 template <c_FloatingPoint T>
@@ -142,7 +90,8 @@ constexpr T inversesqrt(T x) noexcept {
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> inversesqrt(const Vec<L, T, Q> &v) noexcept {
-  return detail::apply_unary<detail::InverseSqrt, Vec<L, T, Q>>(v);
+  return detail::apply_unary(v,
+                             [](T x) noexcept { return m3::inversesqrt(x); });
 }
 
 } // namespace m3

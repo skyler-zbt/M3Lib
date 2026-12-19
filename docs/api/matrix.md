@@ -143,8 +143,10 @@ Use `try_inverse` when a failure should skip an object, preserve a previous valu
 | --- | --- |
 | `non_finite_input` | An input entry is infinite or NaN. |
 | `zero_pivot` | Elimination encountered a zero pivot at working precision. |
-| `out_of_range` | A detected range problem could not be resolved, including after any column-scaling retry. |
+| `out_of_range` | The calculation detected overflow, loss of precision due to underflow or loss of data during scaling. |
 | `unreliable_result` | The candidate inverse failed the two-sided residual check. |
+
+On `out_of_range`, the function may rescale the columns and retry. If the retry fails, the function reports the error detected on that attempt. For example, encountering a zero pivot after scaling gives `zero_pivot`.
 
 **Residual check** Let `A` be the input, `X` the candidate inverse and `max_abs` the largest absolute entry. When `N² × max_abs(A) × max_abs(X) × ε` reaches or exceeds 1, the function checks `I - A * X` and `I - X * A` using `double` accumulation for `float` inputs and `long double` otherwise. If the accumulator has the same precision as the input, the check compensates for rounding in both multiplication and addition. In each residual matrix the sum of absolute values in every row must be less than 1. Here `ε` is `std::numeric_limits<T>::epsilon()`.
 
@@ -174,7 +176,7 @@ Possible output
 [4, 3]
 ```
 
-**Note** On success, `*inv` already holds the inverse. Use it directly without another call to `inverse(scale)`.
+**Note** On success, `*inv` already holds the inverse. If NaNs are acceptable on failure, you can replace the entire `if` statement with `std::println("{}", m3::inverse(scale) * screen);`.
 
 ## inverse
 

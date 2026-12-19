@@ -14,7 +14,7 @@
 | [`conjugate`](#conjugate) | 四元数共轭 |
 | [`RotationError`](#rotationerror) | 受检操作返回的错误 |
 | [`try_normalize`](#try_normalize) | 检查并归一化四元数 |
-| [`try_from_axis_angle`](#try_from_axis_angle) | 用转轴和角度构造旋转 |
+| [`try_quat_from_axis_angle`](#try_quat_from_axis_angle) | 用转轴和角度构造单位四元数 |
 | [`rotate`](#rotate) | 旋转三维向量 |
 | [`to_mat3`](#to_mat3) | 将旋转转换成 3×3 矩阵 |
 | [`to_mat4`](#to_mat4) | 将旋转嵌入 4×4 矩阵 |
@@ -138,12 +138,12 @@ try_normalize(const Quat<T, Q>& q) noexcept;
 
 **注解**　两个受检操作在求模长前均按最大分量绝对值缩放输入，可处理极大的有限系数。在支持渐进下溢的浮点环境中，也可处理非零次正规输入。
 
-## try_from_axis_angle
+## try_quat_from_axis_angle
 
 ```cpp
 template <c_FloatingPoint T, Qualifier Q>
 constexpr std::expected<Quat<T, Q>, RotationError>
-try_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
+try_quat_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
 ```
 
 **参数**　`axis` 为有限非零转轴，函数会将其归一化。`radians` 为以弧度表示的有限有向角。若输入单位是度，可用 [`m3::radians`](transcendental.zh-CN.md#radians) 换算。
@@ -170,8 +170,8 @@ import m3;
 
 int main() {
   const float angle = m3::radians(90.f);
-  const auto x = m3::try_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
-  const auto y = m3::try_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
+  const auto x = m3::try_quat_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
+  const auto y = m3::try_quat_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
   if (!x || !y)
     return 1;
   const m3::vec3 v{0.f, 1.f, 0.f};

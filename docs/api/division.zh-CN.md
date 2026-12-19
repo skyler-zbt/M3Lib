@@ -58,9 +58,9 @@ constexpr std::expected<void, DivideError>
 try_divide_into(V& out, const V& a, const V& b) noexcept;
 ```
 
-**效果** 先计算 `try_divide(a, b)`，成功后才写回。`T` 须满足 `c_DivisionInteger`。`out` 可以与任一输入或两个输入同时为同一个对象。
+**参数** `T` 须满足 `c_DivisionInteger`。`out` 可以与 `a` 或 `b` 指向同一个向量，三个参数也可以是同一个向量。
 
-**返回值** 成功时结果处于有值状态，值类型为 `void`，商已写入 `out`。失败时返回错误，**整个输出保持原值**。只有确认失败后才能调用 `error()`。
+**返回值** 全部分量求商成功后，函数将商写入 `out`，返回的 `std::expected` 处于成功状态。失败时可用 `error()` 读取首个[除法错误](#divideerror-dividereason)，**整个输出保持原值**。
 
 ### 示例
 
