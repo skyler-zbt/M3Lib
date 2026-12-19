@@ -227,3 +227,15 @@ MSVC 在测试和基准目标上报告 D9025。生成的命令行先指定 `/std
 | --- | ---: | ---: | ---: |
 | MSVC `/O2` | 32.76 | 12.50 | 22.04 |
 | GCC `-O3` | 26.35 | 5.78 | 13.01 |
+
+### 2026-12-19 · 模块导入与存储布局
+
+四个独立程序分别只导入 [`m3.vector`](test_import_vector.cpp)、[`m3.matrix`](test_import_matrix.cpp)、[`m3.quaternion`](test_import_quaternion.cpp) 或 [`m3.math`](test_import_math.cpp)。[构造与访问测试](test_arithmetic.cpp)增加了布局、借用和 `get<I>` 返回类型检查。[矩阵测试](test_matrix.cpp)用自定义类型验证 `c_MatrixLike` 接受列引用，拒绝按值返回列的类型。
+
+在 Windows x64 上，GCC 16.2.0、Clang 23.1.5 和 MSVC 19.52.37032 各自对照 `ec2bce5` 检查了 168 种类型组合。检查覆盖 1 至 4 维向量、2 至 4 阶方阵、四种对齐限定符以及 `bool`、`int`、`unsigned`、`float`、`double`、`long double`。大小、对齐、矩阵列步长、标准布局和平凡复制性质均与各自的基线一致。
+
+每套编译器另有 13 个独立程序通过编译、链接和运行。29 个反例均在编译时被拒绝，覆盖已移除的模块名、从模块外直接导入分区、访问未转导出的名称和派生类访问私有存储。结构化绑定测试显式导入 `std`。仅导入 `m3.vector` 时，重构前后 GCC 和 Clang 均拒绝对向量做结构化绑定，MSVC 均接受。
+
+Xmake 3.1.3 在这三套工具链的 Debug 和 Release 下均通过 25/25 个用例。每种模式下，GCC 和 Clang 各完成 426,206 次运行时检查，MSVC 完成 425,226 次。MSVC 跳过需要 `long double` 额外范围或精度的检查。Clang 和 MSVC 跳过一项依赖数学函数常量求值的范数检查。MSVC Debug 使用 `/Od /MD` 运行全套用例，另以 `/Od /MDd` 通过 14 个常规程序。
+
+三套工具链的 Release 增量构建中，分别修改向量存储、矩阵存储、共享指针约束和向量运算符后，Xmake 依次重编译 17、9、17 和 15 个库模块单元，与导入依赖一致。使用 mcpp 2026.12.13.2 和本地 GCC 16.2.0 离线构建 Release 时，14 个程序、3 个无效参数对照和 11 个异常终止用例均通过。

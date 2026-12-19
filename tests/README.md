@@ -37,7 +37,9 @@ xmake f -m release
 xmake test -v
 ```
 
-The [test configuration](xmake.lua) registers ten default programs and eleven isolated guards. To select one suite, run for example `xmake test -v "test_directxmath/*"`. Only the adapters selected by that target are built. In Windows GCC Debug builds, test support modules use `-O1` to avoid duplicate standard-library format symbols. The tested library and test sources retain their Debug settings.
+The [test configuration](xmake.lua) registers four independent import tests, ten regression programs and eleven isolated guards. To select one suite, run for example `xmake test -v "test_directxmath/*"`. Only the adapters selected by that target are built. In Windows GCC Debug builds, test support modules use `-O1` to avoid duplicate standard-library format symbols. The tested library and test sources retain their Debug settings.
+
+Run `xmake test -v "test_import_*/*"` to check the [vector](test_import_vector.cpp), [matrix](test_import_matrix.cpp), [quaternion](test_import_quaternion.cpp) and [math](test_import_math.cpp) entry points. Each program imports just one module and needs no reference headers.
 
 ### mcpp
 

@@ -20,7 +20,7 @@ The original Gauss–Jordan implementation used partial pivoting and fixed-size 
 
 When picking objects in an editor, a caller may want to skip an object with zero scale and continue the search. The proposed `std::expected` interface distinguished non-finite input, a zero pivot and a range failure. Overflow alone cannot establish singularity.
 
-The proposal also specified quiet NaNs in **every** element on failure of the value-returning function. Passing a NaN to the [scalar matrix constructor](../matrix/matrix_base.cppm) would leave zeros off the diagonal, which could be mistaken for valid coefficients.
+The proposal also specified quiet NaNs in **every** element on failure of the value-returning function. Passing a NaN to the [scalar matrix constructor](../matrix/mat.cppm) would leave zeros off the diagonal, which could be mistaken for valid coefficients.
 
 A Windows x64 experiment used GCC 16.2, `float` and `-O2 -fno-fast-math -ffp-contract=off`. Scalar GLM and both scalar and SSE2 DirectXMath produced 16 NaNs for the zero 4×4 matrix. For `diag(0, 1, 1, 1)`, each produced one infinity and 15 NaNs. The [failure tests](../../tests/test_inverse.cpp) check M3Lib's own policy. For comparison, see [GLM's implementation](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/detail/func_matrix.inl#L388-L445) and [XMMatrixInverse](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmmatrixinverse).
 

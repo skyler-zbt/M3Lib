@@ -20,7 +20,7 @@
 
 编辑器在拾取物体时，可能需要跳过缩放为零的物体并继续查找。为此，提议增加返回 `std::expected` 的接口，让调用者区分非有限输入、零主元和数值超出范围三种情况。仅凭溢出无法判定矩阵奇异。
 
-提案还规定，直接返回矩阵的函数在失败时将**每个元素**都设为静默 NaN。若把 NaN 传给[矩阵的标量构造函数](../matrix/matrix_base.cppm)，非对角元仍为零，调用者可能误以为这些系数有效。
+提案还规定，直接返回矩阵的函数在失败时将**每个元素**都设为静默 NaN。若把 NaN 传给[矩阵的标量构造函数](../matrix/mat.cppm)，非对角元仍为零，调用者可能误以为这些系数有效。
 
 一项 Windows x64 实验使用 GCC 16.2、`float` 和 `-O2 -fno-fast-math -ffp-contract=off`。对 4×4 零矩阵求逆时，GLM 的标量实现和 DirectXMath 的标量、SSE2 实现都返回了 16 个 NaN。输入换成 `diag(0, 1, 1, 1)` 后，三者均返回 1 个无穷值和 15 个 NaN。M3Lib 的[失败用例](../../tests/test_inverse.cpp)按自身接口约定验证结果。相关实现和接口说明见 [GLM 源码](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/detail/func_matrix.inl#L388-L445)和 [XMMatrixInverse](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmmatrixinverse)。
 

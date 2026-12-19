@@ -10,7 +10,7 @@ The initial design separated the vector interface from storage to leave room for
 
 ### 2026-06-01 to 2026-06-07 · Construction, layout, and bounds checks
 
-In a bounds test with GCC 16.1.0, UBSan reported a violated `[[assume]]` before the runtime guard could handle an invalid index. Moving the guard ahead of the assumption made the invalid index reach `std::abort()` first. The [current subscript operator](vector_base.cppm) checks the index explicitly and no longer uses `[[assume]]`.
+In a bounds test with GCC 16.1.0, UBSan reported a violated `[[assume]]` before the runtime guard could handle an invalid index. Moving the guard ahead of the assumption made the invalid index reach `std::abort()` first. The [current subscript operator](vec.cppm) checks the index explicitly and no longer uses `[[assume]]`.
 
 The vector type gained support for structured bindings and a diagnostic for construction from a vector of a different dimension. The default qualifier changed from `aligned_high` to `aligned_none`, giving vectors the natural alignment of their element type.
 
@@ -40,8 +40,12 @@ Subscripts and named accessors kept references for lvalues and began returning c
 
 ### 2026-12-10 · Reject arrays of unknown bound
 
-The [constructors](vector_base.cppm) explicitly reject arrays of unknown bound because their length cannot be checked at compile time. The pointer overload still requires the caller to provide at least `L` elements.
+The [constructors](vec.cppm) explicitly reject arrays of unknown bound because their length cannot be checked at compile time. The pointer overload still requires the caller to provide at least `L` elements.
 
 ### 2026-12-17 · Reject pointer values as Boolean components
 
-When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vector_base.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The [component constructors](vec.cppm) also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/test_arithmetic.cpp).
+When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vec.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The component constructors also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/test_arithmetic.cpp).
+
+### 2026-12-19 · Move vector construction and access into Vec
+
+[`Vec`](vec.cppm) was the only class template in the library that inherited from `VectorBase`. It took over the constructors, subscripting and `value_ptr()` when the base class was removed. [`VectorStorage`](vector_storage.cppm) remains responsible for array alignment and zero initialization. The storage member is now private to `Vec`.

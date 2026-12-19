@@ -227,3 +227,15 @@ The [Release benchmark](benchmark_threeway.cpp) ran 44 cases per compiler on log
 | --- | ---: | ---: | ---: |
 | MSVC `/O2` | 32.76 | 12.50 | 22.04 |
 | GCC `-O3` | 26.35 | 5.78 | 13.01 |
+
+### 2026-12-19 · Module imports and storage layout
+
+Four standalone programs each import one module, [`m3.vector`](test_import_vector.cpp), [`m3.matrix`](test_import_matrix.cpp), [`m3.quaternion`](test_import_quaternion.cpp) or [`m3.math`](test_import_math.cpp). The [construction and access tests](test_arithmetic.cpp) cover layout, borrowing and the return types of `get<I>`. The [matrix tests](test_matrix.cpp) use custom types to verify that `c_MatrixLike` accepts column references and rejects columns returned by value.
+
+On Windows x64, GCC 16.2.0, Clang 23.1.5 and MSVC 19.52.37032 each checked 168 type combinations against `ec2bce5`. The comparison covered vector lengths 1–4, square matrices of order 2–4, four alignment qualifiers and six scalar types (`bool`, `int`, `unsigned`, `float`, `double` and `long double`). Size, alignment, matrix column stride, standard layout and trivial copyability matched each compiler's baseline.
+
+Each compiler also built, linked and ran 13 isolated programs. All 29 negative cases failed to compile as expected. They covered removed module names, direct partition imports from outside the module, names hidden from importers and access to private storage from derived classes. The structured binding test imports `std` explicitly. With only `m3.vector` imported, GCC and Clang rejected vector decomposition and MSVC accepted it both before and after the change.
+
+All three toolchains passed 25/25 cases in both Debug and Release with Xmake 3.1.3. In each mode GCC and Clang ran 426,206 runtime checks each and MSVC ran 425,226. MSVC skipped checks requiring wider range or precision from `long double`. Clang and MSVC skipped one compile-time norm check that depends on constant evaluation of math functions. MSVC Debug ran the full suite with `/Od /MD` and also passed the 14 regular programs with `/Od /MDd`.
+
+In incremental Release builds, changes to vector storage, matrix storage, shared pointer constraints and vector operators caused Xmake to rebuild 17, 9, 17 and 15 library module units respectively. The rebuilt units matched the import dependencies on all three toolchains. An offline Release build with mcpp 2026.12.13.2 and local GCC 16.2.0 passed all 14 programs, 3 invalid-argument controls and 11 termination tests.

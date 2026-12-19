@@ -102,3 +102,9 @@ The build configuration dropped the inactive Contracts flags. Platform-specific 
 ### 2026-12-18 · Separate matrix inversion paths
 
 For 4×4 `float` matrices at runtime, `inverse` gained a cofactor path with selective residual checks and a fallback to `try_inverse`. Applications needing error details can call `try_inverse` directly. The [math history](../m3/math/DEV_HISTORY.md#2026-12-18--separate-the-optimization-goals-for-matrix-inversion) describes the decision criteria. The [measurements](../tests/DEV_HISTORY.md#2026-12-18--inverse-dispatch) cover throughput, numerical error and cases where the two interfaces disagreed on success.
+
+### 2026-12-19 · Group implementation units by module
+
+The [vector](../m3/vector/vector.cppm) and [matrix](../m3/matrix/matrix.cppm) modules each gained a `:storage` partition and a type partition (`:vec` or `:mat`). The former `m3.vector.vec` and `m3.matrix.mat` modules and their separate storage and base modules were removed. `Vec` and `Mat` now own their storage directly. The shared [arithmetic and component-wise helpers](../m3/detail/detail.cppm) became the `:ops` and `:apply` partitions of `m3.detail`.
+
+Matrix columns still use `Vec`. The matrix type now imports `m3.vector`, so building it also builds the vector operators. Applications can continue to use `import m3;`. The change in module ownership requires rebuilding module artifacts and dependent code.

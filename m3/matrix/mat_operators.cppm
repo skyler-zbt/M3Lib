@@ -4,7 +4,7 @@ import std;
 
 export import m3.division;
 import m3.detail;
-import m3.matrix.mat;
+import :mat;
 import m3.vector;
 
 namespace m3::detail {

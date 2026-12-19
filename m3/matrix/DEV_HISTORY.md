@@ -20,7 +20,7 @@ For square matrices, [GLM](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0c
 
 ### 2026-11-15 · Enable constant evaluation of pointer construction
 
-The pointer constructor became `constexpr`, allowing a constant array to be copied in column-major order during constant evaluation. [Mat](mat.cppm) and [MatrixBase](matrix_base.cppm) restricted this overload to pointers convertible to `const T*`. Arrays, `T*` and `const T*` still worked. Objects with only a user-defined conversion to a pointer no longer matched. The change resolved `Mat3<float>{0}` in favor of scalar construction. The [Boolean diagonal case](#2026-12-17--reject-mismatched-pointers-as-boolean-diagonals) needed a separate fix.
+The pointer constructor became `constexpr`, allowing a constant array to be copied in column-major order during constant evaluation. At the time, `Mat` and its base class `MatrixBase` restricted this overload to pointers convertible to `const T*`. Arrays, `T*` and `const T*` still worked. Objects with only a user-defined conversion to a pointer no longer matched. The change resolved `Mat3<float>{0}` in favor of scalar construction. The [Boolean diagonal case](#2026-12-17--reject-mismatched-pointers-as-boolean-diagonals) needed a separate fix.
 
 ### 2026-11-21 · Propose a packed column-major export
 
@@ -32,7 +32,7 @@ Column assignment was another constraint. If subscripting returned a `std::span`
 
 ### 2026-12-09 · Provide bounded column views and packed export
 
-The [matrix implementation](matrix_base.cppm) kept vector columns and replaced matrix `value_ptr()` with two operations. `column_span(c)` borrows one column from an lvalue, and `to_column_major_array()` copies all elements without padding. Accessing a column or element of a temporary returns a value.
+The [matrix implementation](mat.cppm) kept vector columns and replaced matrix `value_ptr()` with two operations. `column_span(c)` borrows one column from an lvalue, and `to_column_major_array()` copies all elements without padding. Accessing a column or element of a temporary returns a value.
 
 ### 2026-12-10 · Avoid signed overflow in scalar compound multiplication
 
@@ -42,4 +42,8 @@ Arrays of unknown bound were also excluded from construction. This prevents an a
 
 ### 2026-12-17 · Reject mismatched pointers as Boolean diagonals
 
-A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. [MatrixBase](matrix_base.cppm) now rejects incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remain valid inputs. See the [constructor tests](../../tests/test_arithmetic.cpp).
+A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. `MatrixBase` began rejecting incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remain valid inputs. See the [constructor tests](../../tests/test_arithmetic.cpp).
+
+### 2026-12-19 · Move matrix construction and access into Mat
+
+[`Mat`](mat.cppm) took over construction, indexing, column views and packed export from `MatrixBase`. The base class was removed. `Mat` now holds a private [`MatrixStorage`](matrix_storage.cppm) member containing an array of `Vec` columns. For an lvalue matrix, `m[c]` still returns a reference to the stored column.

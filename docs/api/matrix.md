@@ -2,7 +2,7 @@
 
 [API index](../API.md) · [简体中文](matrix.zh-CN.md)
 
-Matrix types and products are defined in `m3.matrix`. Inversion is defined in `m3.math`. Use `import m3;` for both. `M` denotes `m3::Mat<C, R, T, Q>`.
+Matrix types and products are defined in `m3.matrix`. Inversion is defined in `m3.math`. Use `import m3;` for both. If you import modules individually, also import `m3.vector` to name `m3::Vec` directly. `M` denotes `m3::Mat<C, R, T, Q>`.
 
 ## Mat
 
@@ -36,7 +36,7 @@ constexpr explicit Mat(std::span<U, N> values) noexcept;       // (5)
 
 **Parameters** `ptr` must be convertible to `const T*` and point to enough readable elements. Arrays and spans must have compatible elements and fixed extent `N ≥ C * R`.
 
-**Error handling** A typed null pointer calls `std::abort`. The pointer overload cannot check the available length. A mismatched pointer cannot select the boolean diagonal constructor.
+**Error handling** A null `T*` or `const T*` calls `std::abort`. The pointer overload cannot check the available length. The Boolean diagonal constructor rejects mismatched raw pointers, member pointers and the literal `nullptr`.
 
 ## operator[], operator()
 

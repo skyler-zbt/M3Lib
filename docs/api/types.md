@@ -2,7 +2,7 @@
 
 [API index](../API.md) · [简体中文](types.zh-CN.md)
 
-Import `m3` to use these names in namespace `m3`. The structural concepts describe shapes. An overload declared with a `Vec` or `Mat` parameter still requires that class template.
+Import `m3` to use these names in namespace `m3`. User-defined types can satisfy `c_VectorLike` or `c_MatrixLike` without inheriting from a library type. An overload declared with a `Vec` or `Mat` parameter still requires that class template.
 
 ## Qualifier
 

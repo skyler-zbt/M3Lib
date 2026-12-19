@@ -1,4 +1,4 @@
-export module m3.detail.operations.ops;
+export module m3.detail:ops;
 
 import std;
 

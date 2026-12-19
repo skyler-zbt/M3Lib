@@ -32,6 +32,13 @@ static_assert(rejects_array<m3::Mat2<bool>, bool[]> &&
 static_assert(!std::constructible_from<m3::vec3, std::span<float, 2>>);
 static_assert(
     !std::constructible_from<m3::Mat3<float>, std::span<const float, 8>>);
+static_assert(!std::constructible_from<m3::vec3, std::span<float>>);
+static_assert(
+    !std::constructible_from<m3::Mat3<float>, std::span<const float>>);
+static_assert(rejects_array<m3::vec3, int[3]> &&
+              rejects_array<m3::Mat3<float>, int[9]>);
+static_assert(!std::convertible_to<float, m3::vec3> &&
+              !std::convertible_to<float, m3::Mat3<float>>);
 static_assert(std::formattable<m3::vec3, char>);
 static_assert(!std::formattable<m3::Vec<2, wchar_t>, char>);
 static_assert(m3::c_VectorLike<m3::vec3> && m3::c_MatrixLike<m3::Mat3<float>>);
@@ -86,6 +93,7 @@ constexpr bool bool_inputs =
     !std::constructible_from<Owner, volatile bool *> &&
     !std::constructible_from<Owner, bool Flag::*> &&
     !std::constructible_from<Owner, void (*)()> &&
+    !std::constructible_from<Owner, void (&)()> &&
     !std::constructible_from<Owner, std::nullptr_t>;
 static_assert(bool_inputs<m3::Vec<3, bool>> && bool_inputs<m3::Mat2<bool>>);
 static_assert(m3::Vec<3, bool>{0} == m3::Vec<3, bool>{false});
@@ -144,7 +152,14 @@ constexpr bool vector_constructors() {
       std::same_as<decltype(std::declval<const V &>().r()), const T &>);
   static_assert(std::same_as<decltype(V{}.x()), T>);
   static_assert(std::same_as<decltype(std::declval<const V &&>()[0]), T>);
-  static_assert(std::same_as<decltype(m3::get<0>(V{})), T &&>);
+  static_assert(std::tuple_size_v<V> == L);
+  static_assert(std::same_as<std::tuple_element_t<L - 1, V>, T>);
+  static_assert(requires(V &v, const V &cv) {
+    { m3::get<0>(v) } noexcept -> std::same_as<T &>;
+    { m3::get<0>(cv) } noexcept -> std::same_as<const T &>;
+    { m3::get<0>(std::move(v)) } noexcept -> std::same_as<T &&>;
+    { m3::get<0>(std::move(cv)) } noexcept -> std::same_as<const T &&>;
+  });
   T values[L]{};
   for (int i = 0; i < L; ++i)
     values[i] = source[i];
@@ -174,6 +189,9 @@ constexpr bool matrix_constructors() {
   static_assert(CanBorrowColumn<M &> && CanBorrowColumn<const M &>);
   static_assert(!CanBorrowColumn<M> && !CanBorrowColumn<const M>);
   static_assert(std::same_as<decltype(M{}[0]), typename M::column_type>);
+  static_assert(std::same_as<decltype(std::declval<const M &&>()[0]),
+                             typename M::column_type>);
+  static_assert(std::same_as<decltype(M{}(0, 0)), T>);
   static_assert(std::same_as<decltype(std::declval<const M &&>()(0, 0)), T>);
   static_assert(std::same_as<decltype(std::declval<M &>().column_span(0)),
                              std::span<T, N>>);
@@ -427,20 +445,72 @@ void type() {
   matrices<4, T, Qualifier>();
 }
 
+template <typename T, Q Qualifier>
+constexpr auto alignment =
+    Qualifier == Q::aligned_none     ? alignof(T)
+    : Qualifier == Q::aligned_low    ? alignof(std::max_align_t)
+    : Qualifier == Q::aligned_medium ? 16u
+                                     : 32u;
+
+template <int N, typename T, Q Qualifier>
+constexpr bool layout() {
+  using V = m3::Vec<N, T, Qualifier>;
+
+  struct alignas(alignment<T, Qualifier>) Components {
+    T values[N];
+  };
+
+  static_assert(m3::c_VectorLike<V> && V::dimension == N);
+  static_assert(std::is_standard_layout_v<V> &&
+                std::is_trivially_copyable_v<V>);
+  static_assert(alignof(V) == alignof(Components) &&
+                sizeof(V) == sizeof(Components));
+  V vector{};
+  for (int i = 0; i < N; ++i)
+    if (&vector[i] != vector.value_ptr() + i)
+      return false;
+  if constexpr (N >= 2) {
+    using M = m3::Mat<N, N, T, Qualifier>;
+    static_assert(m3::c_MatrixLike<M> &&
+                  std::same_as<typename M::column_type, V>);
+    static_assert(std::is_standard_layout_v<M> &&
+                  std::is_trivially_copyable_v<M>);
+    static_assert(alignof(M) == alignof(V) && sizeof(M) == N * sizeof(V));
+    M matrix{};
+    for (int c = 0; c < N; ++c)
+      if (&matrix[c] != &matrix[0] + c ||
+          matrix.column_span(c).data() != matrix[c].value_ptr() ||
+          &matrix(c, 0) != &matrix[c][0])
+        return false;
+  }
+  return true;
+}
+
+template <int N, typename T, Q Qualifier>
+void check_layout() {
+  static_assert(layout<N, T, Qualifier>());
+  runner.truth(layout<N, T, Qualifier>(),
+               std::format("storage and borrowed views {}",
+                           test::case_type<T>(N, Qualifier)));
+}
+
+template <int N, Q Qualifier>
+void check_layouts() {
+  check_layout<N, bool, Qualifier>();
+  check_layout<N, int, Qualifier>();
+  check_layout<N, float, Qualifier>();
+  check_layout<N, double, Qualifier>();
+  check_layout<N, long double, Qualifier>();
+}
+
 template <Q Qualifier>
 void qualifier() {
-  constexpr auto alignment = Qualifier == Q::aligned_none ? alignof(float)
-                             : Qualifier == Q::aligned_low
-                                 ? alignof(std::max_align_t)
-                             : Qualifier == Q::aligned_medium ? 16u
-                                                              : 32u;
-  using Matrix = m3::Mat3<float, Qualifier>;
-  static_assert(alignof(typename Matrix::column_type) == alignment);
-  static_assert(alignof(Matrix) == alignment);
-  static_assert(alignof(m3::Quat<float, Qualifier>) == alignment);
-  Matrix matrix;
-  runner.truth(&matrix[0] + 1 == &matrix[1] && &matrix[1] + 1 == &matrix[2],
-               "consecutive column objects");
+  static_assert(alignof(m3::Quat<float, Qualifier>) ==
+                alignment<float, Qualifier>);
+  check_layouts<1, Qualifier>();
+  check_layouts<2, Qualifier>();
+  check_layouts<3, Qualifier>();
+  check_layouts<4, Qualifier>();
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();

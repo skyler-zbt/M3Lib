@@ -30,6 +30,16 @@ local function add_test_support(...)
     end
 end
 
+-- Compile each public entry point without the root module or test adapters.
+for _, name in ipairs({"vector", "matrix", "quaternion", "math"}) do
+    target("test_import_" .. name)
+        set_kind("binary")
+        set_default(false)
+        add_deps("M3Lib")
+        add_files("test_import_" .. name .. ".cpp")
+        add_tests("import_" .. name)
+end
+
 -- Reference suites run in either debug or release.
 target("test_reference_checks")
     set_kind("binary")

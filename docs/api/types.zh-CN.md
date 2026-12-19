@@ -2,7 +2,7 @@
 
 [API 索引](../API.zh-CN.md) · [English](types.md)
 
-导入 `m3` 后可使用下列 `m3` 命名空间中的名称。结构概念描述类型的形状。形参明确写为 `Vec` 或 `Mat` 的重载仍要求对应的类模板。
+导入 `m3` 后可使用下列 `m3` 命名空间中的名称。自定义类型无需继承库中的类型即可满足 `c_VectorLike` 或 `c_MatrixLike`。形参明确写为 `Vec` 或 `Mat` 的重载仍要求对应的类模板。
 
 ## Qualifier
 

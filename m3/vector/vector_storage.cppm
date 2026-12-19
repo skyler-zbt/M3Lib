@@ -1,11 +1,11 @@
-export module m3.vector.storage;
+export module m3.vector:storage;
 
 import std;
 
 import m3.detail.qualifier;
 import m3.detail.alignment_traits;
 
-export namespace m3::detail {
+namespace m3::detail {
 
 template <int L, typename T, Qualifier Q>
 struct alignas(AlignmentTraits<Q, T>::value) VectorStorage {

@@ -2,7 +2,7 @@
 
 [API 索引](../API.zh-CN.md) · [English](matrix.md)
 
-矩阵类型及乘法定义于 `m3.matrix`，求逆定义于 `m3.math`。用 `import m3;` 导入两者。`M` 表示 `m3::Mat<C, R, T, Q>`。
+矩阵类型及乘法定义于 `m3.matrix`，求逆定义于 `m3.math`。用 `import m3;` 导入两者。若按需分别导入模块，直接写出 `m3::Vec` 时还需导入 `m3.vector`。`M` 表示 `m3::Mat<C, R, T, Q>`。
 
 ## Mat
 
@@ -36,7 +36,7 @@ constexpr explicit Mat(std::span<U, N> values) noexcept;       // (5)
 
 **参数** `ptr` 须可转换到 `const T*`，且所指数组的剩余可读元素足够。数组或跨度要求元素类型兼容，静态长度 `N ≥ C * R`。
 
-**错误处理** 类型匹配的空指针触发 `std::abort`。指针重载无法检查剩余长度。类型不匹配的裸指针不能选中布尔对角矩阵构造函数。
+**错误处理** 值为空的 `T*` 或 `const T*` 触发 `std::abort`。指针重载无法检查剩余长度。布尔矩阵的对角线构造函数拒绝类型不匹配的裸指针、成员指针和字面量 `nullptr`。
 
 ## operator[], operator()
 

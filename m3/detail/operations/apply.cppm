@@ -1,9 +1,9 @@
-export module m3.detail.operations.apply;
+export module m3.detail:apply;
 
 import std;
 
 import m3.detail.concepts;
-import m3.detail.operations.ops;
+import :ops;
 
 namespace m3::detail {
 

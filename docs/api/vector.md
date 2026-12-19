@@ -47,9 +47,9 @@ constexpr explicit Vec(std::span<U, N> values) noexcept;        // (8)
 
 **Parameters** `ptr` is a pointer convertible to `const T*`. `values` has a known extent `N ≥ L` and an element type compatible with `const T[]`. No conversion between element types or vector dimensions is provided. For an unbounded external array, pass `&values[0]` only if the length is known to the caller.
 
-**Error handling** A typed null pointer calls `std::abort`. The caller must ensure at least `L` readable elements remain.
+**Error handling** A null `T*` or `const T*` calls `std::abort`. The caller must ensure at least `L` readable elements remain.
 
-**Boolean components** A single `bool*` or `const bool*` denotes the start of a buffer. A mismatched raw pointer cannot initialize a Boolean vector through the scalar overload. Overloads (3)–(5) reject direct pointer and array arguments. For a truth value, pass `ptr != nullptr` explicitly. These checks do not cover user-defined conversions from class types.
+**Boolean components** A single `bool*` or `const bool*` denotes the start of a buffer. The scalar overload rejects mismatched raw pointers, member pointers and the literal `nullptr`. Overloads (3)–(5) reject direct pointer and array arguments. For a truth value, pass `ptr != nullptr` explicitly. These checks do not cover user-defined conversions from class types.
 
 ## Element access
 

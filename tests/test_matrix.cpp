@@ -7,6 +7,65 @@ namespace {
 test::Runner runner;
 using test::Q;
 
+// A foreign matrix can satisfy the shape constraints through column references.
+struct ExternalColumn {
+  using value_type = float;
+  using qualifier_type = Q;
+  static constexpr int dimension = 2;
+  float values[dimension]{};
+
+  constexpr float &operator[](std::size_t i) { return values[i]; }
+
+  constexpr const float &operator[](std::size_t i) const { return values[i]; }
+};
+
+struct ExternalMatrix {
+  using value_type = float;
+  using qualifier_type = Q;
+  using column_type = ExternalColumn;
+  static constexpr int columns = 2, rows = 2;
+  column_type data[columns]{};
+
+  constexpr column_type &operator[](std::size_t i) { return data[i]; }
+
+  constexpr const column_type &operator[](std::size_t i) const {
+    return data[i];
+  }
+};
+
+struct DetachedColumns : ExternalMatrix {
+  constexpr column_type operator[](std::size_t i) const { return data[i]; }
+};
+
+template <typename A, typename B>
+concept Comparable = requires(const A &a, const B &b) { a == b; };
+
+static_assert(m3::c_VectorLike<ExternalColumn>);
+static_assert(m3::c_MatrixLike<ExternalMatrix>);
+static_assert(!m3::c_MatrixLike<DetachedColumns>);
+static_assert(!Comparable<ExternalColumn, m3::vec2>);
+static_assert(!Comparable<ExternalMatrix, m3::Mat2<float>>);
+
+template <m3::c_MatrixLike M>
+  requires(M::columns == 2 && M::rows == 2)
+constexpr bool matches(const M &a, const m3::Mat2<float> &b) {
+  for (int c = 0; c < M::columns; ++c)
+    for (int r = 0; r < M::rows; ++r)
+      if (a[c][r] != b[c][r])
+        return false;
+  return true;
+}
+
+static_assert([] {
+  ExternalMatrix a;
+  m3::Mat2<float> b;
+  a[1][0] = 2.f;
+  if (matches(a, b))
+    return false;
+  b[1].x() = 2.f;
+  return matches(a, b);
+}());
+
 template <typename M>
 concept MatrixDivision = requires(const M &a, const M &b) { a / b; };
 

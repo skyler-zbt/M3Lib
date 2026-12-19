@@ -41,3 +41,7 @@
 [`apply` 辅助函数](operations/apply.cppm)改为通过常量引用接收可调用对象，约束检查实际调用表达式及其返回类型。这样，Lambda 就能捕获 `mix` 的插值系数或 `smoothstep` 的两个边界值。
 
 [三角函数](../math/trig.cppm)、[幂与对数函数](../math/exp.cppm)和[常用数学函数](../math/common.cppm)的向量重载逐分量复用标量规则。向量 `clamp` 先检查一次边界顺序，再对各分量调用 `std::clamp`。向量和矩阵继续共用[基础算术算子](operations/ops.cppm)。
+
+### 2026-12-19 · 将指针约束与公开概念分开
+
+`Vec` 和 `Mat` 的构造函数共用一条规则，防止指针意外转换为 `bool`。[`c_PointerArgument`](constraints.cppm) 从[公开概念模块](concepts.cppm)移到 `m3.detail.constraints`。两个类型分区都导入该模块，但不转导出，因此 `import m3;` 不再引入这个名称。

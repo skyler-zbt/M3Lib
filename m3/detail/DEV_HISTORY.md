@@ -41,3 +41,7 @@ The [shape concepts](concepts.cppm) require compile-time dimensions and arithmet
 The [`apply` helpers](operations/apply.cppm) now take a callable by const reference. The constraints check the call and its return type. This lets a lambda capture values such as the interpolation factor in `mix` or the two edges in `smoothstep`.
 
 Vector overloads in [trigonometry](../math/trig.cppm), [powers and logarithms](../math/exp.cppm) and [common functions](../math/common.cppm) reuse the scalar rules. Vector `clamp` checks the bounds once before applying `std::clamp` to each component. Vectors and matrices still share the [basic arithmetic operations](operations/ops.cppm).
+
+### 2026-12-19 · Separate the pointer constraint from public concepts
+
+The `Vec` and `Mat` constructors use the same rule to prevent unintended pointer-to-`bool` conversions. [`c_PointerArgument`](constraints.cppm) moved from [the public concepts](concepts.cppm) to `m3.detail.constraints`. Both type partitions import this module without re-exporting it, so `import m3;` no longer exposes the name.

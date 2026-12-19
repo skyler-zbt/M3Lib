@@ -9,11 +9,11 @@ import std;
 import m3;
 ```
 
-`m3` exports fixed-size CPU math types and functions in namespace `m3`. Use this module as the public entry point. Import `std` explicitly for standard library names, formatting and structured bindings of returned arrays. The implementation modules, partitions and `m3::detail` names can change independently.
+`m3` exports fixed-size CPU math types and functions in namespace `m3`. Use this module as the public entry point. Import `std` explicitly for standard library names, formatting and structured bindings of vectors and returned arrays. The implementation modules, partitions and `m3::detail` names can change independently.
 
 [Types](#types-access-and-lifetime) · [Matrices](#matrix-products-and-storage) · [Division](#division-and-write-back) · [Inverse](#matrix-inverse) · [Rotations](#quaternion-rotations) · [Math functions](#numerical-domains)
 
-**Reading an entry** Each link opens a declaration or expression table with its requirements. Adjacent overloads share parameter and return descriptions. Short declarations omit template parameters deduced from `V` and `M`, inherited implementation details and diagnostic attributes. Complete examples start with `import`.
+**Reading an entry** Each link opens a declaration or expression table with its requirements. Adjacent overloads share parameter and return descriptions. Short declarations omit diagnostic attributes and template parameters deduced from `V` and `M`. Complete examples start with `import`.
 
 ## Choosing between ordinary and `try_` functions
 

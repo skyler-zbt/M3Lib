@@ -4,7 +4,7 @@ import std;
 
 export import m3.division;
 import m3.detail;
-import m3.vector.vec;
+import :vec;
 
 export namespace m3 {
 

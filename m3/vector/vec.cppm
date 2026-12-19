@@ -1,18 +1,17 @@
-export module m3.vector.vec;
+export module m3.vector:vec;
 
 import std;
 
 import m3.detail.concepts;
+import m3.detail.constraints;
 import m3.detail.qualifier;
-import m3.vector.base;
+export import :storage;
 
 export namespace m3 {
 
 template <int L, c_Arithmetic T, Qualifier Q = Qualifier::aligned_none>
   requires c_ValidVecDimension<L>
-class Vec : public detail::VectorBase<L, T, Q> {
-  using base_type = detail::VectorBase<L, T, Q>;
-
+class Vec {
   template <typename... U>
   static constexpr bool invalid_boolean_components =
       std::same_as<T, bool> && ((detail::c_PointerArgument<U> ||
@@ -20,12 +19,54 @@ class Vec : public detail::VectorBase<L, T, Q> {
                                 ...);
 
 public:
-  using base_type::base_type;
   static constexpr int dimension = L;
   using value_type = T;
   using qualifier_type = Qualifier;
 
   Vec() = default;
+
+  template <int M>
+    requires(M != L)
+  explicit Vec(const Vec<M, T, Q> &) = delete;
+
+  constexpr explicit Vec(T scalar) noexcept { m_storage.m_data.fill(scalar); }
+
+  /// @brief Copies L elements into the object.
+  /// @pre ptr points to at least L elements of one scalar array.
+  /// @note A null pointer calls std::abort. The length is unchecked.
+  template <typename P>
+    requires(std::is_pointer_v<std::remove_cvref_t<P>> &&
+             std::convertible_to<P, const T *>)
+  constexpr explicit Vec(P &&ptr) noexcept {
+    if (ptr == nullptr) [[unlikely]]
+      std::abort();
+    std::copy_n(ptr, L, m_storage.m_data.begin());
+  }
+
+  /// @brief Prevents a mismatched pointer from selecting the bool constructor.
+  template <typename P>
+    requires(std::same_as<T, bool> && detail::c_PointerArgument<P> &&
+             !std::convertible_to<P, const T *>)
+  explicit Vec(P &&) = delete;
+
+  template <std::size_t N>
+    requires(N >= L)
+  constexpr explicit Vec(const T (&values)[N]) noexcept
+      : Vec(std::data(values)) {}
+
+  template <typename U, std::size_t N>
+    requires(N < L || !std::same_as<U, T>)
+  explicit Vec(const U (&)[N]) = delete;
+
+  template <typename A>
+    requires std::is_unbounded_array_v<std::remove_reference_t<A>>
+  explicit Vec(A &&) = delete;
+
+  template <typename U, std::size_t N>
+    requires(N != std::dynamic_extent && N >= L &&
+             std::convertible_to<U (*)[], const T (*)[]>)
+  constexpr explicit Vec(std::span<U, N> values) noexcept
+      : Vec(values.data()) {}
 
   /// @brief Requires an explicit boolean expression for pointer components.
   template <typename X = T, typename Y = T>
@@ -43,19 +84,45 @@ public:
   constexpr Vec(const T &x, const T &y) noexcept
     requires(L == 2)
   {
-    this->m_storage.m_data = {x, y};
+    m_storage.m_data = {x, y};
   }
 
   constexpr Vec(const T &x, const T &y, const T &z) noexcept
     requires(L == 3)
   {
-    this->m_storage.m_data = {x, y, z};
+    m_storage.m_data = {x, y, z};
   }
 
   constexpr Vec(const T &x, const T &y, const T &z, const T &w) noexcept
     requires(L == 4)
   {
-    this->m_storage.m_data = {x, y, z, w};
+    m_storage.m_data = {x, y, z, w};
+  }
+
+  /// @return A borrowed pointer to the first of L contiguous elements.
+  [[nodiscard]]
+  constexpr T *value_ptr() & noexcept {
+    return m_storage.m_data.data();
+  }
+
+  [[nodiscard]]
+  constexpr const T *value_ptr() const & noexcept {
+    return m_storage.m_data.data();
+  }
+
+  const T *value_ptr() const && = delete;
+
+  /// @return A borrowed component reference for lvalues, a copy for rvalues.
+  /// @note An out-of-range index calls std::abort.
+  [[nodiscard]]
+  constexpr decltype(auto) operator[](this auto &&self,
+                                      std::size_t i) noexcept {
+    if (i >= static_cast<std::size_t>(L)) [[unlikely]]
+      std::abort();
+    if constexpr (std::is_lvalue_reference_v<decltype(self)>)
+      return (self.m_storage.m_data[i]);
+    else
+      return T(self.m_storage.m_data[i]);
   }
 
   [[nodiscard]]
@@ -135,6 +202,9 @@ public:
   {
     return std::forward<decltype(self)>(self)[3];
   }
+
+private:
+  detail::VectorStorage<L, T, Q> m_storage;
 };
 
 using vec2 = Vec<2, float>;
