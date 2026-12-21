@@ -19,7 +19,7 @@ enum class Qualifier { aligned_none, aligned_low, aligned_medium, aligned_high }
 | `aligned_medium` | 16 |
 | `aligned_high` | 32 |
 
-**注意** 不同枚举值的实际对齐可能相同。列尾填充可能改变列步长。连续系数数组应使用[紧凑导出](matrix.zh-CN.md#to_column_major_array)。
+**注意** 不同枚举值的实际对齐可能相同。`aligned_low` 取决于平台 ABI。列尾填充可能改变列步长，三维向量仍只有三个可访问的元素。连续系数数组应使用[紧凑导出](matrix.zh-CN.md#to_column_major_array)。上传到着色器前还须单独核对目标缓冲区的布局。
 
 ## c_Arithmetic, c_FloatingPoint, c_DivisionInteger
 
@@ -32,7 +32,7 @@ template<class T> concept c_DivisionInteger = /* ... */;
 | 概念 | 满足条件 |
 | --- | --- |
 | `c_Arithmetic<T>` | `T` 是不带 const 或 volatile 的算术类型，包括 `bool`。 |
-| `c_FloatingPoint<T>` | `T` 是浮点类型。 |
+| `c_FloatingPoint<T>` | `T` 是浮点类型，可以带 const 或 volatile 限定。 |
 | `c_DivisionInteger<T>` | `T` 是整数类型，排除 `bool` 及其 cv 限定形式。 |
 
 容器还要求 `c_Arithmetic<T>`。只读向量写成 `const Vec<3, float>`。

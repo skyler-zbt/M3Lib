@@ -25,10 +25,7 @@ struct DivideError {
 
 受检除法报告遍历顺序中的首个错误。向量使用从零开始的分量下标。矩阵使用 `列号 * R + 行号`。将下标除以 `R` 得列号，取余得行号。
 
-| 原因 | 条件 |
-| --- | --- |
-| `zero_divisor` | 除数为零。 |
-| `quotient_out_of_range` | 有符号类型最小值除以 −1，也包括窄整数类型。 |
+参阅 [`DivideError` 的原因和处理建议](../API.zh-CN.md#divideerror)。
 
 ## try_divide
 
@@ -94,6 +91,6 @@ constexpr V& multiply_into(V& out, const V& a, const V& b) noexcept;  // (3)
 constexpr V& divide_into(V& out, const V& a, const V& b) noexcept;    // (4)
 ```
 
-**效果** 将各分量的和、差、积或浮点商写入 `out`。(1)–(3) 接受算术元素，(4) 仅限浮点。允许任一输入与 `out` 为同一个对象。
+**效果** 将各分量的和、差、积或浮点商写入 `out`。(1)–(3) 接受算术元素，[整数范围要求](vector.zh-CN.md#运算符)与对应运算符相同。(4) 仅限浮点。允许任一输入与 `out` 为同一个对象。
 
 **返回值** 对 `out` 的引用。本页运算的最坏时间复杂度均与元素数量成正比。

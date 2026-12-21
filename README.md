@@ -6,6 +6,8 @@ M3Lib (Modern · Module · Math) is a CPU graphics math library for game engines
 
 Use a C++26 compiler and standard library with named modules and `import std;`. The library itself requires no GLM or DirectXMath checkout.
 
+Use `import m3;` for all public types and operations. Matrices store columns and act on column vectors. For operations such as [matrix inversion](docs/api/matrix.md#try_inverse), a checked call returns the result or a specific error in `std::expected`.
+
 ## Quick example
 
 Compute the dot product of a vector with itself.
@@ -34,7 +36,7 @@ The [`m3` module](m3/m3.cppm) and its interface sources are in [`m3/`](m3/). The
 
 - [API reference](docs/API.md) · [Development history](docs/DEV_HISTORY.md)
 - [Regression tests](tests/README.md) · [Benchmarks](tests/BENCHMARKS.md)
-- [GLSL 4.60.8, chapter 8](docs/GLSLangSpec.4.60.pdf) defines the built-in functions. See the M3Lib API reference for supported inputs and error behavior.
+- The [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) defines the shader functions. See the M3Lib API reference for supported inputs and error behavior.
 
 ## License
 

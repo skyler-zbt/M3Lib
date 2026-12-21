@@ -102,7 +102,9 @@ template<std::size_t I> constexpr const T&& get(const V&& v) noexcept;// (4)
 | `+=`, `-=`, `*=`, `/=` | Update `v` with a vector or scalar right operand. `/=` requires floating point. | `V&` |
 | `v == u`, `v != u` | All components equal, or its negation | `bool` |
 
-Negating the signed minimum calls `std::abort`. Keep integer intermediates and results representable. Use [checked division](division.md#try_divide) for integers and [dot](geometry.md#dot) for the inner product.
+**Integer range** Keep each signed component sum, difference and product representable in `T`, including each step of a chained expression. Signed overflow in addition or subtraction can cause undefined behavior. Do not rely on wraparound. Negating the signed minimum calls `std::abort`. Use [checked division](division.md#try_divide) for integers and [dot](geometry.md#dot) for the inner product.
+
+**Boolean components** Converting each arithmetic result back to `bool` makes `+`, `-` and `*` behave like OR, XOR and AND respectively. Unary `-` leaves a Boolean component unchanged.
 
 ## std::formatter
 

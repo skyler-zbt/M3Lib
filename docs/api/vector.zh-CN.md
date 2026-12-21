@@ -102,7 +102,9 @@ template<std::size_t I> constexpr const T&& get(const V&& v) noexcept;// (4)
 | `+=`、`-=`、`*=`、`/=` | 右操作数为向量或标量，写回 `v`。`/=` 仅限浮点 | `V&` |
 | `v == u`、`v != u` | 所有分量相等，或对此取反 | `bool` |
 
-有符号最小值取负触发 `std::abort`。整数计算应确保中间值和结果可表示。整数除法见[受检除法](division.zh-CN.md#try_divide)，内积见 [dot](geometry.zh-CN.md#dot)。
+**整数范围** 有符号整数分量的和、差、积都须能用 `T` 表示，连续运算的每一步也须满足这一要求。有符号加减溢出可能导致未定义行为，不能依赖回绕结果。对有符号最小值取负触发 `std::abort`。整数除法见[受检除法](division.zh-CN.md#try_divide)，内积见 [dot](geometry.zh-CN.md#dot)。
+
+**布尔分量** 每个算术结果都会转回 `bool`，因此 `+`、`-` 和 `*` 分别等效于或、异或和与。一元 `-` 保持布尔分量不变。
 
 ## std::formatter
 

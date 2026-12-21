@@ -103,6 +103,8 @@ constexpr M& operator*=(M& a, const M& b) noexcept;                       // (4)
 
 **Integer range** For signed integers the exact final value of each entry must fit `T`. Intermediate products and partial sums may exceed that range and cancel.
 
+**Floating-point zeros** Summation can change the sign of a zero even when multiplying by the identity matrix.
+
 **Notes** `(a * b) * v` applies `b` first. Matrix multiplication takes cubic work in the order, matrix-vector multiplication takes quadratic work.
 
 ## component_multiply, component_divide
@@ -121,36 +123,27 @@ Returns the matrix of pairwise products or quotients. For integer quotients see 
 | `+=`, `-=`, `*=`, `/=` | Assign the corresponding result and return `M&`. Division accepts a floating scalar only. |
 | `a == b`, `a != b` | Compare every entry for equality, or negate the result |
 
-Negating the minimum signed integer calls `std::abort`. Signed integer sums and differences must fit the element type.
+As with [vectors](vector.md#operators), keep each signed integer sum, difference and product representable in the element type for both entrywise and scalar operations. Signed overflow in addition or subtraction can cause undefined behavior. Negating the minimum signed integer calls `std::abort`.
 
 ## try_inverse
 
 ```cpp
-enum class InverseError { non_finite_input, zero_pivot, out_of_range, unreliable_result };
+enum class InverseError { non_finite_input, singular, result_overflow, numerical_failure, unreliable_result };
 
 template<int N, c_FloatingPoint T, Qualifier Q>
 constexpr std::expected<Mat<N, N, T, Q>, InverseError>
 try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 ```
 
-**Parameters** `matrix` is a floating-point square matrix of order 2, 3 or 4. It is left unchanged.
+**Parameters** `matrix` is a square matrix of order 2, 3 or 4 with elements of type `float`, `double` or `long double`. It is left unchanged.
 
 Use `try_inverse` when a failure should skip an object, preserve a previous value or produce a diagnostic. For example, an editor can skip an object with zero scale during picking and continue with the remaining objects.
 
-**Return value** An approximate inverse on success. On failure, the result contains one of the following errors.
+**Return value** A finite, full-rank approximate inverse on success, or an [`InverseError`](../API.md#inverseerror) on failure. Only `singular` confirms that the input is singular.
 
-| Error | Meaning |
-| --- | --- |
-| `non_finite_input` | An input entry is infinite or NaN. |
-| `zero_pivot` | Elimination encountered a zero pivot at working precision. |
-| `out_of_range` | The calculation detected overflow, loss of precision due to underflow or loss of data during scaling. |
-| `unreliable_result` | The candidate inverse failed the two-sided residual check. |
+**Verification** For input `A` and result `X`, the check scales each entry of `I - A * X` and `I - X * A` by the magnitudes of its contributing terms and accounts for underflow in final rounding. An ill-conditioned matrix or a homogeneous divisor close to zero can still cause large position errors.
 
-On `out_of_range`, the function may rescale the columns and retry. If the retry fails, the function reports the error detected on that attempt. For example, encountering a zero pivot after scaling gives `zero_pivot`.
-
-**Residual check** Let `A` be the input, `X` the candidate inverse and `max_abs` the largest absolute entry. When `N² × max_abs(A) × max_abs(X) × ε` reaches or exceeds 1, the function checks `I - A * X` and `I - X * A` using `double` accumulation for `float` inputs and `long double` otherwise. If the accumulator has the same precision as the input, the check compensates for rounding in both multiplication and addition. In each residual matrix the sum of absolute values in every row must be less than 1. Here `ε` is `std::numeric_limits<T>::epsilon()`.
-
-**Notes** Success gives no condition-number or error bound. Applications with stricter accuracy requirements can set their own tolerances for `I - A * X` and `I - X * A`. A tiny nonzero pivot alone does not establish singularity.
+**Floating-point environment** Both functions assume round-to-nearest with ties to even, gradual underflow and preserved NaN and infinity semantics. Avoid optimizations that allow arbitrary reassociation. The functions leave the calling thread’s settings unchanged. Treating subnormal inputs or results as zero (DAZ or FTZ) can change values, success and error classification.
 
 ### Example
 
@@ -187,8 +180,6 @@ constexpr Mat<N, N, T, Q> inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 
 **Return value** An approximate inverse on success or a matrix of quiet NaNs on failure. When subsequent calculations can tolerate NaN propagation, use the result directly in an expression. For example, given a model matrix `model` and a world-space point `world`, `m3::transform_point(m3::inverse(model), world)` gives the local coordinates.
 
-**Notes** At runtime, `inverse` first tries the adjugate formula for `Mat4<float, Q>` with any alignment. It normally returns the candidate directly. If only the translation of an affine transform triggers a recheck, the function returns the candidate when it passes the two-sided residual check described under [`try_inverse`](#try_inverse). If the check fails or the function detects other numerical risks, it recomputes the inverse with `try_inverse`. Constant evaluation, other matrix orders and other component types use `try_inverse` directly.
-
-The two algorithms can round differently. On extreme inputs, one function may succeed while the other fails. If your code needs to handle failure, call `try_inverse` and use the matrix it returns on success.
+**Notes** The input is unchanged. For routine matrices the function can use an error estimate to return early. Numerical risks trigger further checks or recomputation. Rounding and success can differ between the two functions. Use [`try_inverse`](#try_inverse) directly when handling errors.
 
 **See also** [Point transformation](rotation.md#transform_point) · [Direction transformation](rotation.md#transform_direction)

@@ -118,13 +118,7 @@ constexpr Quat<T, Q> conjugate(const Quat<T, Q>& q) noexcept;
 enum class RotationError { zero_axis, zero_norm, non_finite_input };
 ```
 
-| Enumerator | Condition |
-| --- | --- |
-| `zero_axis` | The three axis components are all zero, even if the angle is zero |
-| `zero_norm` | All four quaternion coefficients are zero |
-| `non_finite_input` | The angle, an axis component or a quaternion coefficient is infinite or NaN |
-
-An invalid angle is checked before the axis. For example, a non-finite angle with a zero axis gives `non_finite_input`.
+The angle is checked before the axis. A non-finite angle with a zero axis gives `non_finite_input`. The axis must be nonzero even if the angle is zero. See [`RotationError` causes and suggested actions](../API.md#rotationerror).
 
 ## try_normalize
 

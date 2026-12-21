@@ -6,6 +6,8 @@ M3Lib（Modern · Module · Math）面向游戏引擎和实时渲染中的 CPU �
 
 需要支持 C++26、具名模块和 `import std;` 的编译器及标准库。构建库本身无需 GLM 或 DirectXMath。
 
+通过 `import m3;` 即可使用全部公开类型和运算。矩阵按列存储，变换作用于列向量。对于[矩阵求逆](docs/api/matrix.zh-CN.md#try_inverse)等可能失败的操作，可以选择受检接口，通过 `std::expected` 取得结果或具体的错误原因。
+
 ## 最小示例
 
 计算向量与自身的点积。
@@ -34,7 +36,7 @@ int main() {
 
 - [API 参考](docs/API.zh-CN.md) · [开发历史](docs/DEV_HISTORY.zh-CN.md)
 - [回归测试](tests/README.md) · [性能基准](tests/BENCHMARKS.md)
-- [GLSL 4.60.8 第 8 章](docs/GLSLangSpec.4.60.pdf)列出内置函数的定义。M3Lib 支持的输入范围和错误行为见 API 参考。
+- [GLSL 规范的内置函数章节](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html)列出内置函数的定义。M3Lib 支持的输入范围和错误行为见 API 参考。
 
 ## 许可
 

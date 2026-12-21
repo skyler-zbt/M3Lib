@@ -27,6 +27,18 @@ constexpr void check_clamp_bounds(T min_value, T max_value) noexcept {
   }
 }
 
+/// @brief Detect a potentially overflowing interval width before subtraction.
+template <c_FloatingPoint T>
+constexpr bool needs_half_scale(T low, T high) noexcept {
+  return low < T{0} && high >= std::numeric_limits<T>::max() + low;
+}
+
+/// @brief Evaluate the smoothstep cubic for a parameter in [0, 1].
+template <c_FloatingPoint T>
+constexpr T smoothstep_curve(T t) noexcept {
+  return t * t * (T{3} - T{2} * t);
+}
+
 } // namespace m3::detail
 
 export namespace m3 {
@@ -162,7 +174,7 @@ template <c_FloatingPoint T>
 constexpr T mod(T x, T y) noexcept {
   const auto reduce = [x, y] {
     // fmod reduces the arguments without needing a representable quotient.
-    T remainder = std::fmod(x, y);
+    auto remainder = std::fmod(x, y);
     if (remainder != T{0} && ((remainder < T{0}) != (y < T{0}))) {
       remainder += y;
     }
@@ -263,16 +275,10 @@ constexpr T smoothstep(T edge0, T edge1, T x) noexcept {
     return T{0};
   if (x >= edge1)
     return T{1};
-  T t;
-  if (edge0 < T{0} && edge1 >= std::numeric_limits<T>::max() + edge0) {
-    // Halve before subtracting when the finite interval is wider than T can
-    // hold.
-    t = (x / T{2} - edge0 / T{2}) / (edge1 / T{2} - edge0 / T{2});
-  } else {
-    t = (x - edge0) / (edge1 - edge0);
-  }
-  t = clamp(t, T{0}, T{1});
-  return t * t * (static_cast<T>(3) - static_cast<T>(2) * t);
+  const auto t = detail::needs_half_scale(edge0, edge1)
+                     ? (x / T{2} - edge0 / T{2}) / (edge1 / T{2} - edge0 / T{2})
+                     : (x - edge0) / (edge1 - edge0);
+  return detail::smoothstep_curve(t);
 }
 
 /// @brief Interpolates smoothly from zero to one between the edges.
@@ -281,8 +287,18 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> smoothstep(T edge0, T edge1,
                                   const Vec<L, T, Q> &x) noexcept {
-  return detail::apply_unary(x, [edge0, edge1](T value) noexcept {
-    return m3::smoothstep(edge0, edge1, value);
+  // Check the shared interval once. Keep the scalar endpoint handling for
+  // exceptional widths and avoid passing unordered bounds to std::clamp.
+  if (!(edge0 < edge1) || detail::needs_half_scale(edge0, edge1)) [[unlikely]] {
+    return detail::apply_unary(x, [edge0, edge1](T value) noexcept {
+      return m3::smoothstep(edge0, edge1, value);
+    });
+  }
+  const T width = edge1 - edge0;
+  return detail::apply_unary(x, [=](T value) noexcept {
+    // Clamp before division to avoid overflow even for subnormal widths.
+    return detail::smoothstep_curve((std::clamp(value, edge0, edge1) - edge0) /
+                                    width);
   });
 }
 

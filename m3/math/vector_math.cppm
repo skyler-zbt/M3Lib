@@ -26,13 +26,9 @@ constexpr T dot(const Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexcept {
     return a[0] * b[0] + a[1] * b[1];
   } else if constexpr (L == 3) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  } else if constexpr (L == 4) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   } else {
-    T result{};
-    for (int i = 0; i < L; ++i)
-      result += a[i] * b[i];
-    return result;
+    static_assert(L == 4);
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   }
 }
 
@@ -59,6 +55,88 @@ constexpr Vec<3, T, Q> cross(const Vec<3, T, Q> &a,
 
 namespace m3::detail {
 
+/// @brief Checks whether the norm can use an unscaled sum of squares.
+/// @param v Input vector.
+/// @param[out] sum The normal sum of squares on success.
+/// @return False when scaling is needed or overflow is possible.
+template <int L, c_FloatingPoint T, Qualifier Q>
+[[nodiscard]]
+constexpr bool try_squared_length(const Vec<L, T, Q> &v, T &sum) noexcept {
+  if consteval {
+    // Match dot's accumulation order. Include equality in the guards because
+    // the division and subtraction used to compute the bounds can round up.
+    constexpr T limit = std::numeric_limits<T>::max();
+    sum = T{};
+    for (int i = 0; i < L; ++i) {
+      const T x = std::abs(v[i]);
+      if (x > T{1} && x >= limit / x)
+        return false;
+      const T square = x * x;
+      if (square >= limit - sum)
+        return false;
+      sum += square;
+    }
+    return sum >= std::numeric_limits<T>::min();
+  } else {
+    sum = dot(v, v);
+    return std::isnormal(sum);
+  }
+}
+
+/// @brief Evaluate a norm near the upper limit without rounding the scale.
+template <int L, c_FloatingPoint T, Qualifier Q>
+[[nodiscard]]
+constexpr T upper_length(const Vec<L, T, Q> &v) noexcept {
+  // For IEEE binary formats max * min = 4 - 2 * epsilon. Scaling by a
+  // normal power of two avoids rounding the significant components.
+  constexpr T scale = std::numeric_limits<T>::min();
+  T root;
+  if constexpr (std::same_as<T, float>) {
+    double sum{};
+    for (int i = 0; i < L; ++i) {
+      const double x = static_cast<double>(v[i]) * scale;
+      sum += x * x;
+    }
+    root = static_cast<T>(std::sqrt(sum));
+  } else {
+    const auto scaled = v * scale;
+    const T estimate = dot(scaled, scaled);
+    constexpr T eps = std::numeric_limits<T>::epsilon();
+    // For up to four squares near 16, rounding the products and additions
+    // can cost about 32 eps. Refine within four such error bounds.
+    if (std::abs(estimate - T{16}) > T{128} * eps)
+      return estimate > T{16} ? std::numeric_limits<T>::infinity()
+                              : std::sqrt(estimate) / scale;
+
+    // A wider type is not always available. Split each significand to
+    // recover the rounding error of a square even in constant expressions.
+    const auto square_error = [](T x, T square) {
+      constexpr int bits = (std::numeric_limits<T>::digits + 1) / 2;
+      constexpr T split = static_cast<T>(std::uintmax_t{1} << bits) + T{1};
+      const T expanded = rounded_product(split, x);
+      const T hi = expanded - (expanded - x), lo = x - hi;
+      return ((hi * hi - square) + T{2} * hi * lo) + lo * lo;
+    };
+    T sum{}, correction{};
+    for (int i = 0; i < L; ++i) {
+      const T x = scaled[i];
+      const T square = rounded_product(x, x);
+      const T next = sum + square;
+      correction +=
+          sum >= square ? (sum - next) + square : (square - next) + sum;
+      correction += square_error(x, square);
+      sum = next;
+    }
+    // Apply one Newton step using the accumulated low-order terms.
+    root = std::sqrt(sum);
+    const T square = rounded_product(root, root);
+    const T residual =
+        (sum - square) + (correction - square_error(root, square));
+    root += residual / (T{2} * root);
+  }
+  return root >= T{4} ? std::numeric_limits<T>::infinity() : root / scale;
+}
+
 /// @brief Computes a norm when the sum of squares may underflow or overflow.
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
@@ -74,9 +152,11 @@ constexpr T scaled_length(const Vec<L, T, Q> &v) noexcept {
     }
     scale = std::max(scale, std::abs(v[i]));
   }
-  if (scale == T{0}) {
-    return T{0};
-  }
+  if (L == 1 || scale == T{0})
+    return scale;
+  // The scaled norm is at most sqrt(L) <= 2.
+  if (scale >= std::numeric_limits<T>::max() / T{2})
+    return upper_length(v);
   const auto scaled = v / scale;
   return scale * std::sqrt(dot(scaled, scaled));
 }
@@ -100,12 +180,9 @@ constexpr auto length(const Vec<L, T, Q> &v) noexcept
     }
     return std::sqrt(squared_length);
   } else {
-    if (!std::is_constant_evaluated()) {
-      const T squared_length = dot(v, v);
-      if (std::isnormal(squared_length)) {
-        return std::sqrt(squared_length);
-      }
-    }
+    T squared_length;
+    if (detail::try_squared_length(v, squared_length))
+      return std::sqrt(squared_length);
     return detail::scaled_length(v);
   }
 }
@@ -144,12 +221,9 @@ constexpr auto distance(const Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexcept
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("Use the returned vector. normalize does not modify its input.")]]
 constexpr Vec<L, T, Q> normalize(const Vec<L, T, Q> &v) noexcept {
-  if (!std::is_constant_evaluated()) {
-    const T squared_length = dot(v, v);
-    if (std::isnormal(squared_length)) {
-      return v / std::sqrt(squared_length);
-    }
-  }
+  T squared_length;
+  if (detail::try_squared_length(v, squared_length))
+    return v / std::sqrt(squared_length);
   T scale{};
   for (int i = 0; i < L; ++i) {
     if (!std::isfinite(v[i])) {
@@ -179,9 +253,11 @@ constexpr Vec<L, T, Q> reflect(const Vec<L, T, Q> &I,
                                  detail::arithmetic_operand(N[i]) * factor);
     }
     return result;
+  } else {
+    // Subtract twice so cancellation can precede an overflowing doubling.
+    const auto projection = N * dot(N, I);
+    return (I - projection) - projection;
   }
-  const auto projection = N * dot(N, I);
-  return (I - projection) - projection;
 }
 
 /// @brief Computes the transmitted direction at an interface.

@@ -4,16 +4,14 @@ target("M3Lib")
     set_kind("static")
     set_languages("c++26", {public = true})
 
-    -- Add compiler-specific requirements here. Public settings also reach consumers.
+    -- MinGW libstdc++ needs stdc++exp for std::println, including with Clang.
+    -- Let the toolchain select the C++ standard library itself.
     on_config(function (target)
-        if target:has_tool("cxx", "gcc", "gxx") then
+        local clang_mingw_stdcxx = target:is_plat("mingw")
+            and target:has_tool("cxx", "clang", "clangxx")
+            and target:has_runtime("stdc++_shared", "stdc++_static")
+        if target:has_tool("cxx", "gcc", "gxx") or clang_mingw_stdcxx then
             target:add("links", "stdc++exp", {public = true})
-        elseif target:has_tool("cxx", "clang", "clangxx") then
-            target:add("links", "c++", {public = true})
-        elseif target:has_tool("cxx", "clang_cl") then
-            -- Add requirements for clang-cl's MSVC-style driver here.
-        elseif target:has_tool("cxx", "cl") then
-            -- Add requirements for MSVC here.
         end
     end)
 

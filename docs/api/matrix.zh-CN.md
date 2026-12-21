@@ -103,6 +103,8 @@ constexpr M& operator*=(M& a, const M& b) noexcept;                       // (4)
 
 **整数范围** 对有符号整数，各输出元素的精确最终值须能用 `T` 表示。允许超出范围的中间乘积或部分和相互抵消。
 
+**浮点零** 即使与单位矩阵相乘，求和也可能改变零的符号。
+
 **注意** `(a * b) * v` 先应用 `b`。矩阵乘法的运算量与阶数的三次方成正比，矩阵与向量相乘为平方量级。
 
 ## component_multiply, component_divide
@@ -121,36 +123,27 @@ constexpr M component_divide(const M& a, const M& b) noexcept; // floating T
 | `+=`、`-=`、`*=`、`/=` | 写回对应运算结果，返回 `M&`。除法仅接受浮点标量 |
 | `a == b`、`a != b` | 比较所有元素是否相等，或对此取反 |
 
-有符号整数最小值取负触发 `std::abort`。有符号整数逐元素加减要求结果可表示。
+与[向量运算](vector.zh-CN.md#运算符)一样，逐元素运算和标量运算中，有符号整数的每项和、差、积都须能用元素类型表示。有符号加减溢出可能导致未定义行为。对有符号整数最小值取负触发 `std::abort`。
 
 ## try_inverse
 
 ```cpp
-enum class InverseError { non_finite_input, zero_pivot, out_of_range, unreliable_result };
+enum class InverseError { non_finite_input, singular, result_overflow, numerical_failure, unreliable_result };
 
 template<int N, c_FloatingPoint T, Qualifier Q>
 constexpr std::expected<Mat<N, N, T, Q>, InverseError>
 try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 ```
 
-**参数** `matrix` 为二至四阶浮点方阵。函数不修改输入。
+**参数** `matrix` 为二至四阶方阵，元素类型为 `float`、`double` 或 `long double`。函数不修改输入。
 
 如果求逆失败时需要跳过当前对象、保留原值或报告错误，使用 `try_inverse`。例如，编辑器拾取时可以跳过缩放为零的对象，继续处理其他对象。
 
-**返回值** 成功时返回近似逆矩阵。失败时结果包含以下错误之一。
+**返回值** 成功时返回有限、满秩的近似逆矩阵。失败时返回 [`InverseError`](../API.zh-CN.md#inverseerror)。只有 `singular` 表示已确认输入矩阵奇异。
 
-| 错误 | 含义 |
-| --- | --- |
-| `non_finite_input` | 输入含无穷或 NaN。 |
-| `zero_pivot` | 消元在工作精度下遇到零主元。 |
-| `out_of_range` | 求逆过程中检测到溢出、下溢导致的精度损失或缩放时的数据丢失。 |
-| `unreliable_result` | 候选逆矩阵未通过双侧残差复核。 |
+**验证** 对输入 `A` 和返回值 `X`，按每个元素的乘积项大小衡量 `I - A * X` 与 `I - X * A`，并考虑最终舍入造成的下溢。即使验证通过，病态矩阵或接近零的齐次分母仍可能造成较大的位置误差。
 
-遇到 `out_of_range` 时，函数可能按列缩放后重试。若重试仍失败，返回重试时检测到的错误。例如，缩放后遇到零主元会返回 `zero_pivot`。
-
-**残差复核** 设输入为 `A`，候选逆矩阵为 `X`，`max_abs` 表示元素绝对值的最大值。当 `N² × max_abs(A) × max_abs(X) × ε` 达到或超过 1 时，函数对 `float` 输入用 `double` 累加，其他输入用 `long double` 累加，检查 `I - A * X` 和 `I - X * A`。若累加类型与输入类型的精度相同，复核会补偿乘法和加法的舍入误差。两个残差矩阵的每一行均须满足元素绝对值之和小于 1。这里 `ε` 为 `std::numeric_limits<T>::epsilon()`。
-
-**注意** 成功不保证条件数或误差上界。应用若有更严格的精度要求，可为 `I - A * X` 和 `I - X * A` 分别设定容差。很小的非零主元本身不足以断定矩阵奇异。
+**浮点环境** 两个求逆接口均要求最近偶数舍入、渐进下溢和保留 NaN 与无穷语义。避免允许任意重排运算的优化。函数不切换线程的浮点模式。将次正规输入或结果视为零（DAZ、FTZ）可能改变数值、成败和错误分类。
 
 ### 示例
 
@@ -187,8 +180,6 @@ constexpr Mat<N, N, T, Q> inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 
 **返回值** 成功时返回近似逆矩阵，失败时每个元素均为安静 NaN。后续计算允许 NaN 传播时，可直接在表达式中使用结果。例如，给定模型矩阵 `model` 和世界空间中的点 `world`，可用 `m3::transform_point(m3::inverse(model), world)` 求局部坐标。
 
-**注** 运行时，对任意对齐方式的 `Mat4<float, Q>`，`inverse` 先尝试用伴随矩阵法求逆，通常直接返回候选结果。若仅因仿射变换的平移量触发复核，候选结果通过 [`try_inverse`](#try_inverse) 一节所述的双侧残差检查后即可返回。复核未通过或检测到其他数值风险时，改用 `try_inverse` 重新计算。常量求值、其他阶数或其他分量类型均直接使用 `try_inverse`。
-
-两种算法的舍入结果可能不同。对于极端输入，一个函数可能成功，另一个可能失败。需要处理失败时，请调用 `try_inverse`，成功后直接使用它返回的矩阵。
+**注** 函数不修改输入。常规矩阵可直接使用经过误差估计的结果。遇到数值风险时，函数会进一步验证或重新计算。两种接口的舍入和成败可能不同。需要处理错误时，请直接使用 [`try_inverse`](#try_inverse)。
 
 **参阅** [点变换](rotation.zh-CN.md#transform_point) · [方向变换](rotation.zh-CN.md#transform_direction)

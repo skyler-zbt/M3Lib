@@ -28,7 +28,7 @@ constexpr Vec<L, T, Q> &multiply_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
   return detail::apply_binary_into(out, a, b, detail::Mul{});
 }
 
-template <int L, std::floating_point T, Qualifier Q>
+template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> &divide_into(Vec<L, T, Q> &out, const Vec<L, T, Q> &a,
                                     const Vec<L, T, Q> &b) noexcept {
   return detail::apply_binary_into(out, a, b, detail::Div{});
@@ -96,7 +96,7 @@ constexpr Vec<L, T, Q> operator*(const Vec<L, T, Q> &a,
   return detail::apply_binary(a, b, detail::Mul{});
 }
 
-template <int L, std::floating_point T, Qualifier Q>
+template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a,
                                  const Vec<L, T, Q> &b) noexcept {
@@ -121,7 +121,7 @@ constexpr Vec<L, T, Q> operator*(T scalar, const Vec<L, T, Q> &a) noexcept {
   return detail::apply_scalar_binary_left(scalar, a, detail::Mul{});
 }
 
-template <int L, std::floating_point T, Qualifier Q>
+template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a, T scalar) noexcept {
   return detail::apply_scalar_binary_right(a, scalar, detail::Div{});
@@ -169,7 +169,7 @@ constexpr Vec<L, T, Q> &operator*=(Vec<L, T, Q> &a,
   return multiply_into(a, a, b);
 }
 
-template <int L, std::floating_point T, Qualifier Q>
+template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a,
                                    const Vec<L, T, Q> &b) noexcept {
   return divide_into(a, a, b);
@@ -180,7 +180,7 @@ constexpr Vec<L, T, Q> &operator*=(Vec<L, T, Q> &a, T scalar) noexcept {
   return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Mul{});
 }
 
-template <int L, std::floating_point T, Qualifier Q>
+template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a, T scalar) noexcept {
   return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Div{});
 }
@@ -205,14 +205,9 @@ constexpr bool operator==(const Vec<L, T, Q> &a,
     return a[0] == b[0] && a[1] == b[1];
   } else if constexpr (L == 3) {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
-  } else if constexpr (L == 4) {
-    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
   } else {
-    for (int i = 0; i < L; ++i) {
-      if (a[i] != b[i])
-        return false;
-    }
-    return true;
+    static_assert(L == 4);
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
   }
 }
 

@@ -70,7 +70,11 @@ constexpr auto length(const Vec<L, T, Q>& v) noexcept
 
 **Return value** The square root of the sum of the squared components of `v`. The return type is `T` for floating-point elements and `double` for integer elements. A zero vector has length zero.
 
-**Precision** Integer components are converted to `double` before squaring. For finite floating-point inputs, scaling by the largest absolute component allows the norm to be computed even when the unscaled sum of squares overflows or underflows. The final norm still has to fit `T`.
+**Precision** Integer components are converted to `double` before squaring. For finite floating-point inputs, `length` and [`normalize`](#normalize) use the unscaled sum of squares when it is normal. Otherwise they generally scale by the largest absolute component.
+
+For floating-point vectors with two to four components, `length` scales by a power of two when any absolute component reaches half the largest finite value. It checks for overflow before restoring the scale so that rounding the component ratios does not turn a representable length into infinity. The final length still has to fit `T`. For a single floating-point component, the scaled path returns its absolute value directly.
+
+During constant evaluation the implementation checks for overflow before each square and addition. Near the upper limit it can choose scaling conservatively. This choice and floating-point contraction at run time can change the last bits of `length`, [`distance`](#distance) and `normalize`.
 
 ## distance
 
@@ -126,7 +130,7 @@ constexpr Vec<L, T, Q> reflect(const Vec<L, T, Q>& I,
 
 **Parameters** `I` points toward the surface. `N` is a unit normal to it. Changing the sign of `N` leaves the reflection unchanged. The caller supplies the normalized normal.
 
-**Return value** `I - 2 * dot(N, I) * N`. For floating-point vectors the implementation subtracts the normal projection twice. For signed integers the dot product and final components must fit `T`. `bool` accepts only `false` and `true`, so conversion of the factor `2` to `bool` loses its magnitude. Use floating-point components for physical directions.
+**Return value** `I - 2 * dot(N, I) * N`. For floating-point vectors the implementation subtracts the normal projection twice. This avoids overflow from doubling a large projection, at the cost of an extra rounding step. For signed integers the dot product and final components must fit `T`. `bool` accepts only `false` and `true`, so conversion of the factor `2` to `bool` loses its magnitude. Use floating-point components for physical directions.
 
 ## refract
 

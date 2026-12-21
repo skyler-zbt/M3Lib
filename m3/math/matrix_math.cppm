@@ -8,510 +8,655 @@ import m3.matrix;
 
 export namespace m3 {
 
+/// @brief Reason why try_inverse could not supply a checked inverse.
 enum class InverseError {
-  non_finite_input,
-  zero_pivot,
-  out_of_range,
-  unreliable_result
+  non_finite_input,  ///< A coefficient is infinite or NaN.
+  singular,          ///< The stored input is provably singular.
+  result_overflow,   ///< A component of the exact inverse rounds to infinity.
+  numerical_failure, ///< Computation or classification was inconclusive.
+  unreliable_result  ///< The finite candidate lacks sufficient quality or rank.
 };
 
-}
+} // namespace m3
 
 namespace m3::detail {
 
-// Some supported C++23 libraries still lack constexpr floating std::abs.
 template <typename T>
-constexpr T inverse_magnitude(T value) noexcept {
+constexpr T inverse_magnitude(T x) noexcept {
   if consteval {
-    return value < T{0} ? -value : value;
+    return x < 0 ? -x : x;
   } else {
-    return std::abs(value);
+    return std::abs(x);
   }
 }
 
+// Bounded, exact recovery for an uncertain determinant, cancellation or a
+// format boundary. A number is sign * words * 2^(32 * base), least word first.
+// Four binary32 factors span at most 4*(128+149) bits. Adding 24 terms and
+// aligning a quotient still fit in 40 words. For binary64, 4*(1024+1074)
+// plus alignment and quotient bits fit in 272. Keep that stack budget even
+// for extended formats. Never use a truncated minor to classify a zero.
 template <typename T>
-constexpr bool inverse_finite(T value) noexcept {
-  if consteval {
-    return value >= std::numeric_limits<T>::lowest() &&
-           value <= std::numeric_limits<T>::max();
-  } else {
-    return std::isfinite(value);
-  }
-}
+struct InverseDyadic {
+  using Word = std::uint32_t;
+  using Wide = std::uint64_t;
+  static constexpr int capacity = std::same_as<T, float> ? 40 : 272;
+  Word words[capacity]{};
+  int base{}, size{};
+  bool negative{};
 
-// Runtime IEEE arithmetic can be checked after the operation. Overflowing
-// floating expressions cannot be evaluated in a core constant expression.
-template <typename T>
-constexpr bool product_overflows(T a, T b) noexcept {
-  a = inverse_magnitude(a);
-  if (a <= T{1}) {
-    return false;
-  }
-  b = inverse_magnitude(b);
-  constexpr T limit = std::numeric_limits<T>::max();
-  const T threshold = limit / a;
-  // The threshold itself is rounded. Evaluate at half scale on equality.
-  return b > threshold || (b == threshold && (a * T{0.5}) * b > limit * T{0.5});
-}
-
-template <typename T>
-constexpr bool difference_overflows(T value, T product) noexcept {
-  if ((value < T{0} && product > T{0}) || (value > T{0} && product < T{0})) {
-    // Opposite signs add magnitudes. At half scale that sum is always finite.
-    return inverse_magnitude(value) * T{0.5} +
-               inverse_magnitude(product) * T{0.5} >
-           std::numeric_limits<T>::max() * T{0.5};
-  }
-  return false;
-}
-
-/// @brief Equilibrate a column with a representable power of two.
-template <int N, c_FloatingPoint T, Qualifier Q>
-constexpr T inverse_column_scale(const Mat<N, N, T, Q> &matrix,
-                                 int column) noexcept {
-  T largest{};
-  for (int row = 0; row < N; ++row) {
-    largest = std::max(largest, inverse_magnitude(matrix(column, row)));
-  }
-  T scale{1};
-  while (largest >= T{2}) {
-    largest /= T{2};
-    scale /= T{2};
-  }
-  while (largest > T{0} && largest < T{1} &&
-         scale <= std::numeric_limits<T>::max() / T{2}) {
-    largest *= T{2};
-    scale *= T{2};
-  }
-  return scale;
-}
-
-/// @brief Recover the rounding error of a finite product in a residual.
-template <typename W>
-constexpr W inverse_product_error(W a, W b, W product) noexcept {
-  if consteval {
-    // Split each operand into high and low parts when std::fma cannot be
-    // evaluated at compile time. Scale down the larger operand and product
-    // together to keep both the split and the high product in range.
-    constexpr int bits = (std::numeric_limits<W>::digits + 1) / 2;
-    constexpr W shift = static_cast<W>(std::uintmax_t{1} << bits);
-    constexpr W limit = std::numeric_limits<W>::max() / (W{2} * shift);
-    if (inverse_magnitude(a) < inverse_magnitude(b)) {
-      std::swap(a, b);
+  static constexpr InverseDyadic from(T x) noexcept {
+    InverseDyadic v;
+    v.negative = x < 0;
+    x = inverse_magnitude(x);
+    constexpr T radix = T{0x1p32};
+    while (x >= radix) {
+      x /= radix;
+      ++v.base;
     }
-    const W scale =
-        inverse_magnitude(a) > limit || inverse_magnitude(product) > limit
-            ? W{2} * shift
-            : W{1};
-    a /= scale;
-    product /= scale;
-    const auto high = [](W x) {
-      const W expanded = (shift + W{1}) * x;
-      return expanded - (expanded - x);
-    };
-    const W ah = high(a), al = a - ah;
-    const W bh = high(b), bl = b - bh;
-    return (((ah * bh - product) + ah * bl + al * bh) + al * bl) * scale;
-  } else {
-    return std::fma(a, b, -product);
-  }
-}
-
-/// @brief Tests whether the infinity norm of I - left * right is below one.
-/// @details A singular product cannot satisfy this inequality in exact
-/// arithmetic. Rounding still prevents a proof of invertibility.
-template <int N, c_FloatingPoint T, Qualifier Q>
-constexpr bool
-inverse_residual_below_one(const Mat<N, N, T, Q> &left,
-                           const Mat<N, N, T, Q> &right) noexcept {
-  // A double has enough significand bits for an exact product of two
-  // binary32 components, including when their exponents differ greatly.
-  using W = std::conditional_t<std::same_as<T, float>, double, long double>;
-  for (int row = 0; row < N; ++row) {
-    W residual{};
-    for (int column = 0; column < N; ++column) {
-      W value{}, correction{};
-      for (int k = 0; k < N; ++k) {
-        const W a = left(k, row);
-        const W b = right(column, k);
-        if consteval {
-          if (product_overflows(a, b)) {
-            return false;
-          }
-        }
-        const W product = a * b;
-        if consteval {
-          if (difference_overflows(value, -product)) {
-            return false;
-          }
-        }
-        const W sum = value + product;
-        if constexpr (std::numeric_limits<W>::digits ==
-                      std::numeric_limits<T>::digits) {
-          // With no wider accumulator, cancellation can round a singular
-          // product to the identity. Recover both product and addition errors.
-          if (!inverse_finite(sum)) {
-            return false;
-          }
-          const W lost = inverse_magnitude(value) >= inverse_magnitude(product)
-                             ? (value - sum) + product
-                             : (product - sum) + value;
-          correction += lost + inverse_product_error(a, b, product);
-        }
-        value = sum;
-      }
-      const W delta = value - (row == column ? W{1} : W{0});
-      if consteval {
-        if (difference_overflows(delta, -correction)) {
-          return false;
-        }
-      }
-      residual += inverse_magnitude(delta + correction);
-      if (!(residual < W{1})) {
-        return false;
-      }
+    while (x < 1) {
+      x *= radix;
+      if (x == 0)
+        return {}; // A flush-to-zero mode erased the remaining input.
+      --v.base;
     }
-  }
-  return true;
-}
-
-/// @brief Use the largest coefficients to decide when to check both products.
-template <int N, typename T>
-constexpr bool inverse_needs_recheck(T largest, T largest_inverse) noexcept {
-  constexpr T threshold =
-      T{1} / (static_cast<T>(N * N) * std::numeric_limits<T>::epsilon());
-  return largest >= T{1} ? largest_inverse >= threshold / largest
-                         : largest * largest_inverse >= threshold;
-}
-
-/// @brief Invert by partial pivoting and check potentially unreliable results.
-/// @details For A and its candidate inverse X, N² max|A| max|X| bounds the
-/// product of their infinity norms. If this bound times epsilon reaches one,
-/// check both multiplication orders. The bound alone never rejects a matrix.
-template <bool Scaled, int N, c_FloatingPoint T, Qualifier Q>
-[[nodiscard]]
-constexpr std::expected<Mat<N, N, T, Q>, InverseError> inverse_attempt(
-    const Mat<N, N, T, Q> &matrix,
-    const std::array<T, static_cast<std::size_t>(N)> &column_scales) noexcept {
-  constexpr std::size_t size = static_cast<std::size_t>(N);
-  constexpr T limit = std::numeric_limits<T>::max();
-  std::array<std::array<T, 2 * size>, size> augmented{};
-  T largest{};
-
-  for (std::size_t row = 0; row < size; ++row) {
-    for (std::size_t column = 0; column < size; ++column) {
-      const T input = matrix(column, row);
-      T value = input;
-      if constexpr (Scaled) {
-        const T scale = column_scales[column];
-        const T scaled = value * scale;
-        // Power-of-two scaling must preserve even subnormal input coefficients.
-        if (scaled / scale != value) {
-          return std::unexpected(InverseError::out_of_range);
-        }
-        value = scaled;
-      } else if (!inverse_finite(value)) [[unlikely]] {
-        return std::unexpected(InverseError::non_finite_input);
-      }
-      largest = std::max(largest, inverse_magnitude(input));
-      augmented[row][column] = value;
-    }
-    augmented[row][size + row] = T{1};
+    // Extract complete base-2^32 digits, including a partial leading one.
+    do {
+      auto digit = static_cast<Word>(x);
+      v.words[v.size++] = digit;
+      x = (x - static_cast<T>(digit)) * radix;
+    } while (x != 0);
+    v.base -= v.size - 1;
+    std::reverse(v.words, v.words + v.size);
+    return v;
   }
 
-  for (std::size_t column = 0; column < size; ++column) {
-    std::size_t pivot_row = column;
-    T pivot_magnitude = inverse_magnitude(augmented[column][column]);
-    for (std::size_t row = column + 1; row < size; ++row) {
-      const T magnitude = inverse_magnitude(augmented[row][column]);
-      if (magnitude > pivot_magnitude) {
-        pivot_magnitude = magnitude;
-        pivot_row = row;
-      }
-    }
-    if (pivot_magnitude == T{0}) [[unlikely]] {
-      return std::unexpected(InverseError::zero_pivot);
-    }
-    if (pivot_row != column) {
-      std::swap(augmented[column], augmented[pivot_row]);
-    }
-
-    const T pivot = augmented[column][column];
-    for (std::size_t entry = column + 1; entry < 2 * size; ++entry) {
-      T &value = augmented[column][entry];
-      if consteval {
-        if (pivot_magnitude < T{1} &&
-            inverse_magnitude(value) > limit * pivot_magnitude) {
-          return std::unexpected(InverseError::out_of_range);
-        }
-      }
-      const T divided = value / pivot;
-      if (!inverse_finite(divided) || (divided == T{0} && value != T{0}) ||
-          (entry < size &&
-           inverse_magnitude(divided) < std::numeric_limits<T>::min() &&
-           divided * pivot != value)) [[unlikely]] {
-        return std::unexpected(InverseError::out_of_range);
-      }
-      value = divided;
-    }
-    augmented[column][column] = T{1};
-
-    for (std::size_t row = 0; row < size; ++row) {
-      if (row == column) {
-        continue;
-      }
-      const T factor = augmented[row][column];
-      augmented[row][column] = T{0};
-      if (factor == T{0}) {
-        continue;
-      }
-      for (std::size_t entry = column + 1; entry < 2 * size; ++entry) {
-        const T coefficient = augmented[column][entry];
-        if consteval {
-          if (product_overflows(factor, coefficient)) {
-            return std::unexpected(InverseError::out_of_range);
-          }
-        }
-        const T product = factor * coefficient;
-        if (coefficient != T{0} &&
-            (product == T{0} ||
-             (row > column &&
-              inverse_magnitude(product) < std::numeric_limits<T>::min() &&
-              product / factor != coefficient))) [[unlikely]] {
-          return std::unexpected(InverseError::out_of_range);
-        }
-        T &value = augmented[row][entry];
-        if consteval {
-          if (difference_overflows(value, product)) {
-            return std::unexpected(InverseError::out_of_range);
-          }
-        }
-        value -= product;
-        if (!inverse_finite(value)) [[unlikely]] {
-          return std::unexpected(InverseError::out_of_range);
-        }
-      }
-    }
+  constexpr void trim() noexcept {
+    while (size && !words[size - 1])
+      --size;
   }
 
-  Mat<N, N, T, Q> result;
-  T largest_inverse{};
-  for (std::size_t row = 0; row < size; ++row) {
-    for (std::size_t column = 0; column < size; ++column) {
-      T value = augmented[row][size + column];
-      if constexpr (Scaled) {
-        // B = A * D, hence inverse(A) = D * inverse(B): scale result rows.
-        const T scale = column_scales[row];
-        if consteval {
-          if (product_overflows(scale, value)) {
-            return std::unexpected(InverseError::out_of_range);
-          }
-        }
-        const T restored = value * scale;
-        if (!inverse_finite(restored) || (value != T{0} && restored == T{0})) {
-          return std::unexpected(InverseError::out_of_range);
-        }
-        value = restored;
+  // Only multiply individual input factors, at most four per term.
+  constexpr void multiply(const InverseDyadic &other) noexcept {
+    InverseDyadic product;
+    product.negative = negative != other.negative;
+    product.base = base + other.base;
+    for (int i = 0; i < size; ++i) {
+      Wide carry{};
+      for (int j = 0; j < other.size; ++j) {
+        carry += Wide(words[i]) * other.words[j] + product.words[i + j];
+        product.words[i + j] = Word(carry);
+        carry >>= 32;
       }
-      result(column, row) = value;
-      largest_inverse = std::max(largest_inverse, inverse_magnitude(value));
+      product.words[i + other.size] = Word(carry);
     }
+    product.size = size + other.size;
+    product.trim();
+    *this = product;
   }
-  const bool recheck = inverse_needs_recheck<N>(largest, largest_inverse);
-  if (recheck && (!inverse_residual_below_one(matrix, result) ||
-                  !inverse_residual_below_one(result, matrix))) {
-    return std::unexpected(InverseError::unreliable_result);
-  }
-  return result;
-}
 
-/// @brief Check the top three rows of an affine product against the identity.
-/// @pre Both bottom rows are exactly (0, 0, 0, 1).
-template <Qualifier Q>
-bool affine_residual_below_one(const Mat4<float, Q> &left,
-                               const Mat4<float, Q> &right) noexcept {
-  // Each binary32 product is exact in binary64. Keep the translation term
-  // in the row sum even when the linear blocks are well conditioned.
-  for (int row = 0; row < 3; ++row) {
-    const double a = left(0, row), b = left(1, row), c = left(2, row);
-    const auto dot = [&](int column) {
-      return a * right(column, 0) + b * right(column, 1) + c * right(column, 2);
-    };
-    const double residual =
-        std::abs(dot(0) - (row == 0)) + std::abs(dot(1) - (row == 1)) +
-        std::abs(dot(2) - (row == 2)) + std::abs(dot(3) + left(3, row));
-    if (!(residual < 1.0))
+  constexpr Word at(int i) const noexcept {
+    return i >= base && i < base + size ? words[i - base] : 0;
+  }
+
+  constexpr int compare(const InverseDyadic &b) const noexcept {
+    if (!size || !b.size)
+      return size - b.size;
+    if (base + size != b.base + b.size)
+      return base + size - b.base - b.size;
+    for (int i = base + size - 1; i >= std::min(base, b.base); --i) {
+      if (at(i) != b.at(i))
+        return at(i) > b.at(i) ? 1 : -1;
+    }
+    return 0;
+  }
+
+  constexpr bool add(const InverseDyadic &b) noexcept {
+    if (!b.size)
+      return true;
+    if (!size) {
+      *this = b;
+      return true;
+    }
+    const bool subtract = negative != b.negative;
+    const bool reverse = subtract && compare(b) < 0;
+    const auto &larger = reverse ? b : *this;
+    const auto &smaller = reverse ? *this : b;
+    InverseDyadic sum;
+    sum.negative = larger.negative;
+    sum.base = std::min(base, b.base);
+    sum.size = std::max(base + size, b.base + b.size) - sum.base;
+    if (sum.size >= capacity)
       return false;
+    Wide carry{};
+    for (int i = 0; i < sum.size; ++i) {
+      const int k = i + sum.base;
+      if (subtract) {
+        const Wide diff = Wide(larger.at(k)) - smaller.at(k) - carry;
+        sum.words[i] = Word(diff);
+        carry = diff >> 63;
+      } else {
+        carry += Wide(at(k)) + b.at(k);
+        sum.words[i] = Word(carry);
+        carry >>= 32;
+      }
+    }
+    if (carry)
+      sum.words[sum.size++] = Word(carry);
+    sum.trim();
+    *this = sum;
+    return true;
   }
+
+  constexpr int bits() const noexcept {
+    return 32 * (base + size) - std::countl_zero(words[size - 1]);
+  }
+
+  constexpr bool shift(int bits) noexcept {
+    int offset = bits % 32;
+    if (offset < 0)
+      offset += 32;
+    base += (bits - offset) / 32;
+    if (!offset)
+      return true;
+    Wide carry{};
+    for (int i = 0; i < size; ++i) {
+      carry |= Wide(words[i]) << offset;
+      words[i] = Word(carry);
+      carry >>= 32;
+    }
+    if (carry) {
+      if (size == capacity)
+        return false;
+      words[size++] = Word(carry);
+    }
+    return true;
+  }
+};
+
+// Lexicographic permutations give at most 24 terms. Deleting input row c and
+// column r gives the numerator for output (c,r), including its checkerboard
+// sign.
+template <int N, typename T, Qualifier Q>
+constexpr bool inverse_minor(const Mat<N, N, T, Q> &a, InverseDyadic<T> &sum,
+                             int c = -1, int r = -1) noexcept {
+  int rows[N]{}, cols[N]{};
+  int nr = 0, nc = 0;
+  for (int i = 0; i < N; ++i) {
+    if (i != c)
+      rows[nr++] = i;
+    if (i != r)
+      cols[nc++] = i;
+  }
+  do {
+    InverseDyadic<T> term{{1}, 0, 1, (c + r) % 2 != 0};
+    for (int i = 0; i < nr; ++i) {
+      const T x = a(cols[i], rows[i]);
+      if (x == 0) {
+        term.size = 0;
+        break;
+      }
+      const auto factor = InverseDyadic<T>::from(x);
+      if (!factor.size)
+        return false;
+      term.multiply(factor);
+      for (int j = 0; j < i; ++j)
+        term.negative ^= cols[j] > cols[i];
+    }
+    if (!sum.add(term))
+      return false;
+  } while (std::next_permutation(cols, cols + nc));
   return true;
 }
 
-/// @brief Compute a binary32 cofactor inverse for ordinary graphics transforms.
-/// @return False requests pivoted elimination. Only use result on success.
-template <Qualifier Q>
-[[nodiscard]]
-bool fast_inverse_4x4(const Mat4<float, Q> &matrix,
-                      Mat4<float, Q> &result) noexcept {
-  // aij is row i, column j. The two sets of 2x2 minors use rows 0-1
-  // and 2-3 respectively, with their column pair as the suffix.
-  const float a00 = matrix(0, 0), a01 = matrix(1, 0), a02 = matrix(2, 0),
-              a03 = matrix(3, 0);
-  const float a10 = matrix(0, 1), a11 = matrix(1, 1), a12 = matrix(2, 1),
-              a13 = matrix(3, 1);
-  const float a20 = matrix(0, 2), a21 = matrix(1, 2), a22 = matrix(2, 2),
-              a23 = matrix(3, 2);
-  const float a30 = matrix(0, 3), a31 = matrix(1, 3), a32 = matrix(2, 3),
-              a33 = matrix(3, 3);
-  const bool affine = a30 == 0 && a31 == 0 && a32 == 0 && a33 == 1;
-  const auto column_max = [&](int column) {
-    return std::max(
-        std::max(std::abs(matrix(column, 0)), std::abs(matrix(column, 1))),
-        std::max(std::abs(matrix(column, 2)), std::abs(matrix(column, 3))));
-  };
-  const float b0 = column_max(0), b1 = column_max(1), b2 = column_max(2),
-              b3 = column_max(3);
-  const float first_three = std::max(std::max(b0, b1), b2);
-  const float largest = std::max(first_three, b3);
-  const float smallest = std::min(std::min(b0, b1), std::min(b2, b3));
-  // The fourth-degree expansion has up to 24 products. Keep their scale
-  // away from binary32 overflow and the product of column maxima normal.
-  if (!(smallest >= 0x1p-30f && largest <= 0x1p30f))
-    return false;
-
-  const float top01 = a00 * a11 - a01 * a10, top02 = a00 * a12 - a02 * a10,
-              top03 = a00 * a13 - a03 * a10;
-  const float top12 = a01 * a12 - a02 * a11, top13 = a01 * a13 - a03 * a11,
-              top23 = a02 * a13 - a03 * a12;
-  const float bottom01 = a20 * a31 - a21 * a30,
-              bottom02 = a20 * a32 - a22 * a30,
-              bottom03 = a20 * a33 - a23 * a30;
-  const float bottom12 = a21 * a32 - a22 * a31,
-              bottom13 = a21 * a33 - a23 * a31,
-              bottom23 = a22 * a33 - a23 * a32;
-  const float det = (top01 * bottom23 - top02 * bottom13) +
-                    (top03 * bottom12 + top12 * bottom03) +
-                    (top23 * bottom01 - top13 * bottom02);
-
-  // Small normalized determinants and large coefficient growth are two
-  // distinct signs of cancellation. Neither test declares a matrix singular.
-  const float tolerance = std::sqrt(std::numeric_limits<float>::epsilon());
-  const float volume = (b0 * b1) * (b2 * (affine ? 1.f : b3));
-  if (!std::isfinite(det) ||
-      std::abs(det) < std::numeric_limits<float>::min() ||
-      !(std::abs(det) > tolerance * volume))
-    return false;
-  const float inv = 1.f / det;
-  result(0, 0) = (a11 * bottom23 - a12 * bottom13 + a13 * bottom12) * inv;
-  result(1, 0) = (-a01 * bottom23 + a02 * bottom13 - a03 * bottom12) * inv;
-  result(2, 0) = (a31 * top23 - a32 * top13 + a33 * top12) * inv;
-  result(0, 1) = (-a10 * bottom23 + a12 * bottom03 - a13 * bottom02) * inv;
-  result(1, 1) = (a00 * bottom23 - a02 * bottom03 + a03 * bottom02) * inv;
-  result(2, 1) = (-a30 * top23 + a32 * top03 - a33 * top02) * inv;
-  result(0, 2) = (a10 * bottom13 - a11 * bottom03 + a13 * bottom01) * inv;
-  result(1, 2) = (-a00 * bottom13 + a01 * bottom03 - a03 * bottom01) * inv;
-  result(2, 2) = (a30 * top13 - a31 * top03 + a33 * top01) * inv;
-  if (affine) {
-    // For [L,t;0,1], form -inverse(L)*t after the division. A translation
-    // cofactor can underflow even when the final offset is representable.
-    for (int row = 0; row < 3; ++row) {
-      result(3, row) =
-          -(result(0, row) * a03 + result(1, row) * a13 + result(2, row) * a23);
+// The caller supplies a representable result and a binary scale. Some
+// standard libraries cannot yet constant-evaluate ldexp.
+template <typename T>
+constexpr T inverse_shift(T value, int exponent) noexcept {
+  if consteval {
+    T scale = exponent < 0 ? T{0.5} : T{2};
+    for (int power = exponent < 0 ? -exponent : exponent; power; power /= 2) {
+      if (power % 2)
+        value *= scale;
+      if (power >= 2)
+        scale *= scale;
     }
-    // Preserve the exact homogeneous row, including the unit w used by
-    // transform_point. Computing det * (1 / det) can round away from one.
-    result(0, 3) = result(1, 3) = result(2, 3) = 0.f;
-    result(3, 3) = 1.f;
+    return value;
   } else {
-    result(3, 0) = (-a21 * top23 + a22 * top13 - a23 * top12) * inv;
-    result(3, 1) = (a20 * top23 - a22 * top03 + a23 * top02) * inv;
-    result(3, 2) = (-a20 * top13 + a21 * top03 - a23 * top01) * inv;
-    result(0, 3) = (-a10 * bottom12 + a11 * bottom02 - a12 * bottom01) * inv;
-    result(1, 3) = (a00 * bottom12 - a01 * bottom02 + a02 * bottom01) * inv;
-    result(2, 3) = (-a30 * top12 + a31 * top02 - a32 * top01) * inv;
-    result(3, 3) = (a20 * top12 - a21 * top02 + a22 * top01) * inv;
+    return std::ldexp(value, exponent);
   }
+}
 
-  float inverse_max = 0.f, block_max = 0.f;
-  for (int c = 0; c < 4; ++c) {
-    for (int r = 0; r < 4; ++r) {
-      const float value = std::abs(result(c, r));
-      if (!std::isfinite(value))
-        return false;
-      inverse_max = std::max(inverse_max, value);
-      if (c < 3 && r < 3)
-        block_max = std::max(block_max, value);
+// Generate just the target significand. Compare twice the remainder with the
+// divisor to handle ties, including half a subnormal and the overflow midpoint.
+template <typename T>
+constexpr std::expected<T, InverseError>
+inverse_quotient(InverseDyadic<T> rem, InverseDyadic<T> divisor) noexcept {
+  if (!rem.size)
+    return T{};
+  using Limits = std::numeric_limits<T>;
+  constexpr int bottom = Limits::min_exponent - Limits::digits;
+  const bool negative = rem.negative != divisor.negative;
+  rem.negative = false;
+  divisor.negative = true;
+  int exponent = rem.bits() - divisor.bits();
+  if (!rem.shift(-exponent))
+    return std::unexpected(InverseError::numerical_failure);
+  if (rem.compare(divisor) < 0) {
+    --exponent;
+    if (!rem.shift(1))
+      return std::unexpected(InverseError::numerical_failure);
+  }
+  if (exponent >= Limits::max_exponent)
+    return std::unexpected(InverseError::result_overflow);
+  if (exponent < bottom - 1)
+    return negative ? -T{0} : T{0};
+  const int step = std::max(bottom, exponent - Limits::digits + 1);
+  T digits{};
+  bool odd = false;
+  for (int bit = exponent; bit >= step; --bit) {
+    odd = rem.compare(divisor) >= 0;
+    if (odd && !rem.add(divisor))
+      return std::unexpected(InverseError::numerical_failure);
+    digits = digits * T{2} + static_cast<T>(odd);
+    if (!rem.shift(1))
+      return std::unexpected(InverseError::numerical_failure);
+  }
+  const int tail = rem.compare(divisor);
+  if (tail > 0 || (tail == 0 && odd))
+    ++digits;
+  if (exponent == Limits::max_exponent - 1 &&
+      digits >= T{2} / Limits::epsilon())
+    return std::unexpected(InverseError::result_overflow);
+  const T x = inverse_shift(digits, step);
+  return negative ? -x : x;
+}
+
+template <int N, typename T, Qualifier Q>
+constexpr std::expected<Mat<N, N, T, Q>, InverseError>
+recover_inverse(const Mat<N, N, T, Q> &a) noexcept {
+  // Common exact dependencies need no permutation expansion.
+  for (int i = 0; i < N; ++i) {
+    for (int j = 0; j <= i; ++j) {
+      bool row = true, column = true;
+      for (int k = 0; k < N; ++k) {
+        row &= a(k, i) == (i == j ? T{} : a(k, j));
+        column &= a(i, k) == (i == j ? T{} : a(j, k));
+      }
+      if (row || column)
+        return std::unexpected(InverseError::singular);
     }
   }
-  // Translation alone can trigger the full-matrix test. Screen the linear
-  // block separately before trusting an affine candidate with a large offset.
-  const float input_scale = affine ? first_three : largest;
-  const float output_scale = affine ? block_max : inverse_max;
-  const float limit = 1.f / tolerance;
-  if (!(output_scale > 0 && output_scale < limit / input_scale))
-    return false;
-  if (!inverse_needs_recheck<4>(largest, inverse_max))
-    return true;
-  return affine && input_scale < limit && output_scale < limit &&
-         affine_residual_below_one(matrix, result) &&
-         affine_residual_below_one(result, matrix);
+  InverseDyadic<T> determinant;
+  if (!inverse_minor(a, determinant))
+    return std::unexpected(InverseError::numerical_failure);
+  if (!determinant.size)
+    return std::unexpected(InverseError::singular);
+  Mat<N, N, T, Q> x;
+  for (int c = 0; c < N; ++c) {
+    for (int r = 0; r < N; ++r) {
+      InverseDyadic<T> cofactor;
+      if (!inverse_minor(a, cofactor, c, r))
+        return std::unexpected(InverseError::numerical_failure);
+      const auto entry = inverse_quotient<T>(cofactor, determinant);
+      if (!entry)
+        return std::unexpected(entry.error());
+      x(c, r) = *entry;
+    }
+  }
+  // X is rounded once per entry. Thus I-AX = A(A^-1-X), and likewise
+  // on the right. Only certified final underflow needs an absolute allowance.
+  // Rounding can still make the rows dependent, even for normal results.
+  InverseDyadic<T> rank;
+  if (!inverse_minor(x, rank) || !rank.size)
+    return std::unexpected(InverseError::unreliable_result);
+  return x;
+}
+
+// The binary32 path has enough exponent range in double for every minor:
+// nonzero terms are multiples of 2^-596 and the determinant is below 2^517.
+// Other formats use a conservative common exponent interval. Outside it the
+// exact path avoids evaluating any overflowing constant expression.
+template <typename T>
+using InverseWork = std::conditional_t<std::same_as<T, float>, double, T>;
+
+template <typename T>
+struct InverseMinors {
+  using W = InverseWork<T>;
+  static constexpr bool wide = std::same_as<T, float>;
+  bool uncertain = false;
+
+  constexpr W difference(W a, W b, W c, W d) noexcept {
+    const W x = a * b, y = c * d;
+    const W z = x - y;
+    // For binary32 the products are exact. Even complete cancellation
+    // in their subtraction leaves a correctly rounded difference.
+    if constexpr (!wide)
+      uncertain |= inverse_magnitude(z) <
+                   W{0x1p-10} * (inverse_magnitude(x) + inverse_magnitude(y));
+    return z;
+  }
+
+  static constexpr bool cancellation(W value, W x, W y, W z) noexcept {
+    return inverse_magnitude(value) <
+           W{0x1p-21} * (inverse_magnitude(x) + inverse_magnitude(y) +
+                         inverse_magnitude(z));
+  }
+
+  constexpr W sum(W x, W y, W z) noexcept {
+    const W value = x + y + z;
+    uncertain |= cancellation(value, x, y, z);
+    return value;
+  }
+};
+
+// Reconstruct the leading three words of an exact binary32 minor. This
+// keeps at least 65 significant bits before rounding to double. Discarding
+// the lower words cannot change the sign or turn a nonzero minor into zero.
+template <int N, Qualifier Q>
+constexpr double inverse_refined_minor(const Mat<N, N, float, Q> &a, int c = -1,
+                                       int r = -1) noexcept {
+  InverseDyadic<float> minor;
+  if (!inverse_minor(a, minor, c, r))
+    return std::numeric_limits<double>::quiet_NaN();
+  const int lowest = std::max(0, minor.size - 3);
+  double value{};
+  for (int i = minor.size - 1; i >= lowest; --i)
+    value = value * 0x1p32 + minor.words[i];
+  return inverse_shift(minor.negative ? -value : value,
+                       32 * (minor.base + lowest));
+}
+
+template <bool DeterminantOnly = false, int N, typename T, Qualifier Q>
+constexpr InverseWork<T> inverse_adjugate(const Mat<N, N, T, Q> &matrix,
+                                          InverseWork<T> (&adj)[N][N],
+                                          bool affine) noexcept {
+  using W = InverseWork<T>;
+  InverseMinors<T> arithmetic;
+  const auto diff = [&](W a, W b, W c, W d) {
+    return arithmetic.difference(a, b, c, d);
+  };
+  const W a00 = matrix(0, 0), a01 = matrix(1, 0), a10 = matrix(0, 1),
+          a11 = matrix(1, 1);
+  const W top01 = diff(a00, a11, a01, a10);
+  if constexpr (N == 2) {
+    adj[0][0] = a11;
+    adj[0][1] = -a10;
+    adj[1][0] = -a01;
+    adj[1][1] = a00;
+    return arithmetic.uncertain ? W{} : top01;
+  } else {
+    const W a02 = matrix(2, 0), a12 = matrix(2, 1);
+    const W a20 = matrix(0, 2), a21 = matrix(1, 2), a22 = matrix(2, 2);
+    const W top02 = diff(a00, a12, a02, a10), top12 = diff(a01, a12, a02, a11);
+    const auto set_entry = [&](int c, int r, W x, W y, W z) {
+      if constexpr (N == 4 && std::same_as<T, float>) {
+        const W value = x + y + z;
+        adj[c][r] = arithmetic.cancellation(value, x, y, z)
+                        ? inverse_refined_minor(matrix, c, r)
+                        : value;
+      } else
+        adj[c][r] = arithmetic.sum(x, y, z);
+    };
+    if (N == 3 || affine) {
+      W det = arithmetic.sum(a20 * top12, -a21 * top02, a22 * top01);
+      if constexpr (!DeterminantOnly && std::same_as<T, float>) {
+        if (arithmetic.uncertain && det != 0) {
+          det = inverse_refined_minor(matrix);
+          arithmetic.uncertain = false;
+        }
+      }
+      if constexpr (DeterminantOnly)
+        return arithmetic.uncertain ? W{} : det;
+      adj[0][0] = diff(a11, a22, a12, a21);
+      adj[0][1] = diff(a12, a20, a10, a22);
+      adj[0][2] = diff(a10, a21, a11, a20);
+      adj[1][0] = diff(a02, a21, a01, a22);
+      adj[1][1] = diff(a00, a22, a02, a20);
+      adj[1][2] = diff(a01, a20, a00, a21);
+      adj[2][0] = top12;
+      adj[2][1] = -top02;
+      adj[2][2] = top01;
+      if constexpr (N == 4) {
+        // Form -adj(L)t before narrowing any entry of the linear inverse.
+        for (int i = 0; i < 3; ++i)
+          set_entry(3, i, -adj[0][i] * matrix(3, 0), -adj[1][i] * matrix(3, 1),
+                    -adj[2][i] * matrix(3, 2));
+        adj[3][3] = det;
+      }
+      return arithmetic.uncertain ? W{} : det;
+    }
+    if constexpr (N == 4) {
+      const W a03 = matrix(3, 0), a13 = matrix(3, 1), a23 = matrix(3, 2);
+      const W a30 = matrix(0, 3), a31 = matrix(1, 3), a32 = matrix(2, 3),
+              a33 = matrix(3, 3);
+      const W top03 = diff(a00, a13, a03, a10),
+              top13 = diff(a01, a13, a03, a11),
+              top23 = diff(a02, a13, a03, a12);
+      const W bottom01 = diff(a20, a31, a21, a30),
+              bottom02 = diff(a20, a32, a22, a30),
+              bottom03 = diff(a20, a33, a23, a30),
+              bottom12 = diff(a21, a32, a22, a31),
+              bottom13 = diff(a21, a33, a23, a31),
+              bottom23 = diff(a22, a33, a23, a32);
+      const W p = top01 * bottom23, q = top02 * bottom13, s = top03 * bottom12,
+              u = top12 * bottom03, v = top23 * bottom01, w = top13 * bottom02;
+      W det = (p - q) + (s + u) + (v - w);
+      const W norm = inverse_magnitude(p) + inverse_magnitude(q) +
+                     inverse_magnitude(s) + inverse_magnitude(u) +
+                     inverse_magnitude(v) + inverse_magnitude(w);
+      if (inverse_magnitude(det) <= W{0x1p-21} * norm) {
+        if constexpr (!DeterminantOnly && std::same_as<T, float>) {
+          if (det == 0)
+            return W{};
+          det = inverse_refined_minor(matrix);
+        } else
+          return W{};
+      }
+      if constexpr (DeterminantOnly)
+        return arithmetic.uncertain ? W{} : det;
+      set_entry(0, 0, a11 * bottom23, -a12 * bottom13, a13 * bottom12);
+      set_entry(1, 0, -a01 * bottom23, a02 * bottom13, -a03 * bottom12);
+      set_entry(2, 0, a31 * top23, -a32 * top13, a33 * top12);
+      set_entry(0, 1, -a10 * bottom23, a12 * bottom03, -a13 * bottom02);
+      set_entry(1, 1, a00 * bottom23, -a02 * bottom03, a03 * bottom02);
+      set_entry(2, 1, -a30 * top23, a32 * top03, -a33 * top02);
+      set_entry(0, 2, a10 * bottom13, -a11 * bottom03, a13 * bottom01);
+      set_entry(1, 2, -a00 * bottom13, a01 * bottom03, -a03 * bottom01);
+      set_entry(2, 2, a30 * top13, -a31 * top03, a33 * top01);
+      set_entry(3, 0, -a21 * top23, a22 * top13, -a23 * top12);
+      set_entry(3, 1, a20 * top23, -a22 * top03, a23 * top02);
+      set_entry(3, 2, -a20 * top13, a21 * top03, -a23 * top01);
+      set_entry(0, 3, -a10 * bottom12, a11 * bottom02, -a12 * bottom01);
+      set_entry(1, 3, a00 * bottom12, -a01 * bottom02, a02 * bottom01);
+      set_entry(2, 3, -a30 * top12, a31 * top02, -a32 * top01);
+      set_entry(3, 3, a20 * top12, -a21 * top02, a22 * top01);
+      return arithmetic.uncertain ? W{} : det;
+    }
+    return W{};
+  }
+}
+
+// Test the stored candidate, including translation, in both orders. The
+// computed numerator has error at most gamma_(2N+1) times the exact weight.
+// The factor-of-two margin also covers the rounded weight and comparison.
+// A small absolute row bound on either side proves full rank separately.
+template <int N, typename T, Qualifier Q>
+constexpr bool inverse_quality(const Mat<N, N, T, Q> &left,
+                               const Mat<N, N, T, Q> &right, bool affine,
+                               bool &rank) noexcept {
+  using W = InverseWork<T>;
+  constexpr W tolerance = W{4 * N} * std::numeric_limits<T>::epsilon();
+  bool small = true;
+  for (int i = 0; i < N; ++i) {
+    W bound{};
+    for (int j = 0; j < N; ++j) {
+      W weight = i == j ? W{1} : W{0};
+      W delta = -weight;
+      for (int k = 0; k < N; ++k) {
+        const W term = W(left(k, i)) * right(j, k);
+        weight += inverse_magnitude(term);
+        delta += term;
+      }
+      if (!(inverse_magnitude(delta) <= tolerance * weight))
+        return false;
+      // For exact [L,t;0,1] pairs only the linear block affects rank.
+      // The quality check above still includes the translation.
+      if (!affine || j != 3)
+        bound += inverse_magnitude(delta) +
+                 W{2 * N} * std::numeric_limits<W>::epsilon() * weight;
+    }
+    small &= bound < W{0.5};
+  }
+  rank |= small;
+  return true;
+}
+
+// Each binary32 pair multiplies exactly in double. The remaining product
+// and sum errors (at most eight unit roundoffs, amplified by at most 2^21
+// per minor) give a relative error below 2^-27 before target conversion.
+// At a format boundary, certify a unique rounding or divide that entry exactly.
+template <int N, Qualifier Q>
+constexpr std::expected<float, InverseError>
+inverse_boundary(const Mat<N, N, float, Q> &a, int c, int r,
+                 double x) noexcept {
+  const double magnitude = inverse_magnitude(x);
+  if (magnitude >= 0x1p128)
+    return std::unexpected(InverseError::result_overflow);
+  if (magnitude < 0x1p-125) {
+    const float nearest = static_cast<float>(x);
+    if (inverse_magnitude(x - nearest) + magnitude * 0x1p-27 < 0x1p-150)
+      return nearest;
+  }
+  InverseDyadic<float> determinant, cofactor;
+  if (!inverse_minor(a, determinant) || !determinant.size ||
+      !inverse_minor(a, cofactor, c, r))
+    return std::unexpected(InverseError::numerical_failure);
+  return inverse_quotient<float>(cofactor, determinant);
+}
+
+template <bool Checked, int N, typename T, Qualifier Q>
+constexpr std::expected<Mat<N, N, T, Q>, InverseError>
+compute_inverse(const Mat<N, N, T, Q> &matrix) noexcept {
+  using W = InverseWork<T>;
+  using Limits = std::numeric_limits<T>;
+  constexpr bool wide = std::same_as<T, float>;
+  W largest{};
+  bool outside = false;
+  for (int c = 0; c < N; ++c) {
+    for (int r = 0; r < N; ++r) {
+      const T a = inverse_magnitude(matrix(c, r));
+      if (!(a <= Limits::max()))
+        return std::unexpected(InverseError::non_finite_input);
+      largest = std::max(largest, W(a));
+      if constexpr (!wide)
+        outside |= a != 0 && (a < T{0x1p-64} || a > T{0x1p64});
+    }
+  }
+  if constexpr (Limits::radix != 2 || Limits::digits > 113 ||
+                std::numeric_limits<W>::digits < 53 ||
+                (std::numeric_limits<W>::max_exponent) < 1024 ||
+                std::numeric_limits<W>::min_exponent > -1021 ||
+                (wide && (Limits::digits != 24 || Limits::max_exponent != 128 ||
+                          Limits::min_exponent != -125)))
+    return std::unexpected(InverseError::numerical_failure);
+  if (outside)
+    return recover_inverse(matrix);
+  bool affine = false;
+  if constexpr (N == 4)
+    affine = matrix(0, 3) == 0 && matrix(1, 3) == 0 && matrix(2, 3) == 0 &&
+             matrix(3, 3) == 1;
+  W adj[N][N]{};
+  const W det = inverse_adjugate(matrix, adj, affine);
+  if (det == 0)
+    return recover_inverse(matrix);
+  const W reciprocal = W{1} / det;
+  Mat<N, N, T, Q> result;
+  W max_inverse{};
+  bool boundary = false;
+  for (int c = 0; c < N; ++c) {
+    for (int r = 0; r < N; ++r) {
+      const W x = adj[c][r] * reciprocal;
+      if constexpr (wide) {
+        const W magnitude = inverse_magnitude(x);
+        // Resolve the target range *before* casting. Near either boundary
+        // an extra rounding can decide between zero, finite and infinity.
+        if (!(magnitude <= W(Limits::max())) ||
+            (magnitude != 0 && magnitude < W(Limits::min()) * 2)) [[unlikely]] {
+          const auto rounded = inverse_boundary(matrix, c, r, x);
+          if (!rounded)
+            return std::unexpected(rounded.error());
+          result(c, r) = *rounded;
+          boundary = true;
+          continue;
+        }
+      }
+      result(c, r) = static_cast<T>(x);
+      max_inverse = std::max(max_inverse, W(inverse_magnitude(result(c, r))));
+    }
+  }
+  if constexpr (N == 4) {
+    if (affine)
+      result(3, 3) = T{1};
+  }
+  if constexpr (wide && !Checked) {
+    // With normal outputs, |X-A^-1| <= 2 eps |X| including conversion.
+    // This norm bound then certifies both ranks on routine inputs.
+    if (!boundary &&
+        largest * max_inverse < W{0.25} / (N * N * Limits::epsilon()))
+      return result;
+  }
+  bool rank = false;
+  // At a range boundary the componentwise bound plus the proven final
+  // rounding errors imply both quality inequalities. Check rank separately.
+  if (boundary || (inverse_quality(matrix, result, affine, rank) &&
+                   inverse_quality(result, matrix, affine, rank))) {
+    if (rank)
+      return result;
+    if constexpr (wide) {
+      // The same determinant filter is valid on the rounded binary32 entries.
+      W unused[N][N]{};
+      if (inverse_adjugate<true>(result, unused, affine) != 0)
+        return result;
+    }
+    InverseDyadic<T> determinant;
+    if (inverse_minor(result, determinant) && determinant.size)
+      return result;
+  }
+  auto recovered = recover_inverse(matrix);
+  if (!recovered && recovered.error() == InverseError::numerical_failure)
+    return std::unexpected(InverseError::unreliable_result);
+  return recovered;
 }
 
 } // namespace m3::detail
 
 export namespace m3 {
 
-/// @brief Computes a candidate inverse without modifying matrix.
-/// @return An approximate inverse or the detected failure. A failed residual
-/// check reports unreliable_result. Success gives no accuracy bound.
+/// @brief Checks the approximate inverse of a floating-point square matrix.
+/// @return A finite, full-rank result with two-sided quality evidence, or
+/// an InverseError. Success gives no application-specific accuracy bound.
+/// @see inverse
 template <int N, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr std::expected<Mat<N, N, T, Q>, InverseError>
 try_inverse(const Mat<N, N, T, Q> &matrix) noexcept {
-  auto result = detail::inverse_attempt<false>(matrix, {});
-  if (result || result.error() != InverseError::out_of_range) [[likely]] {
-    return result;
-  }
-
-  // Equilibrate each column separately so a small column survives a large
-  // pivot in another column. Power-of-two factors preserve input precision.
-  std::array<T, static_cast<std::size_t>(N)> scales;
-  bool changed = false;
-  for (int c = 0; c < N; ++c) {
-    scales[c] = detail::inverse_column_scale(matrix, c);
-    changed |= scales[c] != T{1};
-  }
-  if (!changed) {
-    return result;
-  }
-  return detail::inverse_attempt<true>(matrix, scales);
+  return detail::compute_inverse<true>(matrix);
 }
 
-/// @brief Returns the approximate inverse or a matrix of quiet NaNs.
-/// @details At runtime 4x4 float matrices may use a cofactor expansion.
-/// Rounding can change which extreme inputs succeed compared with try_inverse.
-/// @see try_inverse for reporting a failure to the caller.
+/// @brief Computes an approximate inverse, returning quiet NaNs on failure.
+/// @details Routine binary32 inputs can use a cofactor error bound. Numerical
+/// risks trigger further checks or recovery without changing the input.
+/// @see try_inverse for a diagnostic on failure.
 template <int N, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Mat<N, N, T, Q> inverse(const Mat<N, N, T, Q> &matrix) noexcept {
-  if constexpr (N == 4 && std::same_as<T, float> &&
-                std::numeric_limits<float>::is_iec559 &&
-                std::numeric_limits<float>::digits == 24 &&
-                std::numeric_limits<double>::digits >= 53) {
-    if !consteval {
-      Mat4<float, Q> candidate;
-      if (detail::fast_inverse_4x4(matrix, candidate))
-        return candidate;
-    }
-  }
-  if (auto result = try_inverse(matrix)) {
+  if (auto result = detail::compute_inverse<false>(matrix))
     return *result;
-  }
   Mat<N, N, T, Q> failed;
-  for (int c = 0; c < N; ++c) {
-    for (int r = 0; r < N; ++r) {
+  for (int c = 0; c < N; ++c)
+    for (int r = 0; r < N; ++r)
       failed(c, r) = std::numeric_limits<T>::quiet_NaN();
-    }
-  }
   return failed;
 }
 

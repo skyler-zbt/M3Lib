@@ -39,6 +39,8 @@ constexpr Vec<L, T, Q> mix(const Vec<L, T, Q>& x,
 
 **Return value** `x * (1 - a) + y * a`, evaluated in the element type for floating-point inputs. Equal finite endpoints retain their value for any finite weight. A weight outside `[0, 1]` extrapolates. Keep the intermediate values in range for unequal endpoints.
 
+The current implementation checks equal endpoints first. For zeros of opposite signs it preserves the sign of `x`, even at weight `1`.
+
 For integers the weight also has type `T`. The calculation uses unsigned intermediates and converts the result back to `T`. Use a floating-point element type for fractional weights.
 
 ## lerp
@@ -67,6 +69,8 @@ constexpr Vec<L, T, Q> clamp(const Vec<L, T, Q>& x, T min_value, T max_value) no
 **Return value** `min_value` if `x < min_value`, `max_value` if `x > max_value`, and `x` otherwise. Both bounds are scalars.
 
 **Error handling** Equal bounds are valid. If `min_value > max_value`, both overloads call `std::abort()`.
+
+Ties with a bound preserve the sign of an input zero. For example, `clamp(-0.f, 0.f, 1.f)` returns negative zero. Composing M3Lib's `min` and `max` can give positive zero because both select the second operand on ties.
 
 ### Example of a bounded blend
 
@@ -169,6 +173,8 @@ constexpr Vec<L, T, Q> mod(const Vec<L, T, Q>& x, T y) noexcept;  // (3)
 
 **Return value** Normally `x - y * floor(x / y)`. The product is rounded to `T` before subtraction. In exact arithmetic a nonzero result has the sign of `y`. Rounding can change the result at large quotients. With binary32 and rounding to nearest, `mod(33554432.f, 3.f)` gives `0.f` even though the integer remainder is `2`.
 
+A very small negative quotient can round to negative zero before `floor`. Under the same conditions with gradual underflow, `mod(-0x1p-149f, 4.f)` returns `-0x1p-149f`, which has the opposite sign to the divisor.
+
 **Notes** Let `M` be the largest finite `T`, `b = abs(y)` and `q = floor(x / y)`. The function uses `std::fmod(x, y)` when either range check below succeeds, including equality at a rounded threshold. If the remainder is nonzero and has the opposite sign to `y`, it adds `y` once.
 
 - Before division, `b < 1` and `abs(x) >= M * b`.
@@ -254,7 +260,7 @@ constexpr Vec<L, T, Q> smoothstep(T edge0, T edge1,
                                   const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
-**Precondition** The caller must ensure `edge0 < edge1`. There is no diagnostic for equal or reversed edges.
+**Precondition** The caller must ensure `edge0 < edge1`. Results for equal or reversed edges are unspecified. For a falling curve use `1.f - m3::smoothstep(0.f, 1.f, x)`.
 
 **Return value** `0` for `x <= edge0` and `1` for `x >= edge1`. Between the edges the result is `t * t * (3 - 2 * t)`, where `t` is `(x - edge0) / (edge1 - edge0)` clamped to `[0, 1]`. The implementation scales the operands before subtraction when the interval would be too wide for `T`.
 

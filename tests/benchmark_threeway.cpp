@@ -90,7 +90,7 @@ void dx_matrix_kernel(const dx::XMMATRIX *a, const DXMatrixB<Op> *b,
       out[i] = dx::XMMatrixMultiply(b[i], a[i]);
     else if constexpr (Op == MatrixOp::multiply_inverse_left)
       out[i] = dx::XMMatrixMultiply(a[i], b[i]);
-    else if constexpr (Op == MatrixOp::inverse)
+    else if constexpr (inverse_op<Op>)
       out[i] = dx::XMMatrixInverse(nullptr, a[i]);
     else if constexpr (Op == MatrixOp::mat_vec || Op == MatrixOp::vec_mat)
       out[i] = dx::XMVector4Transform(b[i], a[i]);
@@ -225,7 +225,7 @@ void matrix_threeway(Config &config, std::string_view operation) {
   for (std::size_t i = 0; i < config.count; ++i) {
     ga[i] = input_value<Matrix<false, 4>>(state);
     gb[i] = input_value<MatrixInputB<false, Op, 4>>(state);
-    if constexpr (Op == MatrixOp::inverse) {
+    if constexpr (inverse_op<Op>) {
       ga[i] *= 0.125f;
       for (int d = 0; d < 4; ++d)
         ga[i][d][d] += 4;
@@ -263,11 +263,13 @@ int main(int argc, char **argv) {
         std::cerr,
         "backends=GLM_FORCE_PURE; scalar DirectXMath\nGLM_CONFIG_SIMD={}",
         test::glm_ref::config_simd);
-    std::println(std::cerr,
-                 "inverse_inputs=strictly diagonally "
-                 "dominant\nprecomputed_inverse_inputs=shared GLM inverse "
-                 "outside timing\nmatrix_convention=DX inputs transposed "
-                 "before timing, except row-vector multiplication");
+    std::println(
+        std::cerr,
+        "inverse_inputs=strictly diagonally "
+        "dominant\ntry_inverse=M3 checked, GLM and DirectXMath "
+        "ordinary inverse\nprecomputed_inverse_inputs=shared GLM inverse "
+        "outside timing\nmatrix_convention=DX inputs transposed "
+        "before timing, except row-vector multiplication");
     std::println(std::cerr,
                  "M3_mat4_size_align={}/{}\nGLM_mat4_size_align={}/"
                  "{}\nDX_matrix_size_align={}/{}",
@@ -305,6 +307,7 @@ int main(int argc, char **argv) {
     matrix_threeway<MatrixOp::component_multiply>(config, "component_multiply");
     matrix_threeway<MatrixOp::component_divide>(config, "component_divide");
     matrix_threeway<MatrixOp::inverse>(config, "inverse");
+    matrix_threeway<MatrixOp::try_inverse>(config, "try_inverse");
     matrix_threeway<MatrixOp::multiply_inverse_right>(
         config, "multiply_precomputed_inverse_right");
     matrix_threeway<MatrixOp::multiply_inverse_left>(

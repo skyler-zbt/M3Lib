@@ -1,11 +1,8 @@
 -- M3Lib entry point. Keep repository-wide defaults and sub-project wiring here.
 add_rules("mode.debug", "mode.release")
 
--- These are defaults for this repository. The M3 target does not pin an
--- architecture or toolchain, allowing an embedding project to choose them.
-set_arch("x64")
-
--- Use repository defaults only when no toolchain is configured.
+-- Leave architecture selection to Xmake (-a or the platform default).
+-- Apply repository defaults only when no toolchain is configured.
 if not get_config("toolchain") then
     if is_plat("linux") then
         set_toolchains("gcc")

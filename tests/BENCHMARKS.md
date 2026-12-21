@@ -17,8 +17,8 @@ throughput, [run the executable directly](#running-an-executable-directly).
 
 | Script | Workload | Regressions | Default output parent |
 | --- | --- | --- | --- |
-| [M3 and GLM](run_glm_comparison.ps1) | 71 cases, including 2×2 and 3×3 matrices and transcendental functions | Debug and Release | `build/glm-comparison/` |
-| [M3, GLM and DirectXMath](run_threeway_comparison.ps1) | 44 cases, comprising 27 basic vector operations, 6 other vector functions and 11 operations on 4×4 matrices | Release | `build/threeway-comparison/` |
+| [M3 and GLM](run_glm_comparison.ps1) | 74 cases, including 2×2 and 3×3 matrices and transcendental functions | Debug and Release | `build/glm-comparison/` |
+| [M3, GLM and DirectXMath](run_threeway_comparison.ps1) | 45 cases, comprising 27 basic vector operations, 6 other vector functions and 12 operations on 4×4 matrices | Release | `build/threeway-comparison/` |
 
 The [shared script](support/benchmark_comparison.ps1) rebuilds the Release
 targets with Xmake and saves the verbose build log. Each run creates a new
@@ -97,7 +97,10 @@ reduction and file I/O occur outside the timed loop.
 
 The [shared kernels](support/benchmark_common.hpp) use deterministic, mostly
 positive `float` inputs. Refraction uses normalized vectors and ratio 0.5.
-The `inverse` case times inversion of strictly diagonally dominant matrices.
+`inverse` and `try_inverse` time the two M3 entry points separately on the
+same strictly diagonally dominant matrices. `try_inverse` includes checking
+success and storing the matrix. A failure stops the run. GLM and DirectXMath
+time ordinary inversion in both rows.
 For `multiply_precomputed_inverse_right` and `multiply_precomputed_inverse_left`,
 GLM prepares the inverse once and every library receives the same coefficients.
 These cases time multiplication alone. Component division uses GLM vector

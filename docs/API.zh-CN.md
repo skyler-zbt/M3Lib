@@ -11,17 +11,50 @@ import m3;
 
 `m3` 模块在 `m3` 命名空间中导出面向 CPU 的固定尺寸数学类型与函数。公开入口为 `import m3;`。使用标准库名称、格式化或对向量及返回的数组做结构化绑定时，显式导入 `std`。实现模块、分区和 `m3::detail` 中的名称可能独立变动。
 
-[类型](#类型访问与生命周期) · [矩阵](#矩阵乘法与存储) · [除法](#除法与写回) · [求逆](#矩阵求逆) · [旋转](#四元数旋转) · [数学函数](#数值域)
+[错误](#错误) · [类型](#类型访问与生命周期) · [矩阵](#矩阵乘法与存储) · [除法](#除法与写回) · [求逆](#矩阵求逆) · [旋转](#四元数旋转) · [数学函数](#数值域)
 
 **查阅方法** 单击名称查看声明或表达式表及其约束。相邻重载共用参数和返回值说明。简写声明省略了从 `V` 和 `M` 推导的模板参数及诊断属性。完整示例均以 `import` 开始。
 
 ## 选择普通版或 `try_` 版
 
-同一种输入支持两种调用时，任选其一即可。以浮点方阵 `m` 为例，如果后续计算允许 NaN 传播，可直接用 [`inverse(m)`](api/matrix.zh-CN.md#inverse)。如果求逆失败时需要跳过当前对象或报告原因，用 [`try_inverse(m)`](api/matrix.zh-CN.md#try_inverse)。
+以浮点方阵 `m` 为例，常规渲染中若允许求逆失败时传播 NaN，可直接用 [`inverse(m)`](api/matrix.zh-CN.md#inverse)。如果失败时需要跳过当前对象或报告原因，用 [`try_inverse(m)`](api/matrix.zh-CN.md#try_inverse)。
 
 `try_` 函数执行完整运算，返回 `std::expected`。成功时直接使用结果，失败时用 `.error()` 读取原因。带输出参数的 [`try_divide_into`](api/division.zh-CN.md#try_divide_into) 只在全部分量求商成功后写回，失败时输出保持不变。
 
 可用的接口取决于输入类型。例如，[整数除法](api/division.zh-CN.md)只提供 `try_` 版。
+
+## 错误
+
+### InverseError
+
+[`try_inverse`](api/matrix.zh-CN.md#try_inverse) 失败时返回以下错误之一。
+
+| 错误 | 含义 | 常见原因 | 处理建议 |
+| --- | --- | --- | --- |
+| `non_finite_input` | 矩阵含 NaN 或无穷 | 上游计算溢出 | 检查矩阵来源 |
+| `singular` | 存入的矩阵没有逆 | 某个轴的缩放为零 | 检查缩放或跳过该对象 |
+| `result_overflow` | 精确逆中有分量舍入为无穷 | 缩放量过小 | 改用指数范围更大的类型 |
+| `numerical_failure` | 无法可靠完成计算或分类 | 系数的指数跨度可能过大 | 调整单位或精度 |
+| `unreliable_result` | 候选逆未通过验证 | 舍入后可能降秩 | 放弃该结果或提高精度 |
+
+### DivideError
+
+[整数除法](api/division.zh-CN.md#divideerror-dividereason)用 `reason`（`DivideReason`）和 `component` 报告首个错误。下标从零开始，向量使用分量下标，矩阵使用 `列号 * R + 行号`。
+
+| 原因 | 含义 | 常见原因 | 处理建议 |
+| --- | --- | --- | --- |
+| `zero_divisor` | 除数为零 | 除数向量含零分量 | 检查对应的除数 |
+| `quotient_out_of_range` | 商超出元素类型范围 | 有符号最小值除以 −1 | 先转换到更宽的整数类型 |
+
+### RotationError
+
+[`try_normalize`](api/rotation.zh-CN.md#try_normalize) 和 [`try_quat_from_axis_angle`](api/rotation.zh-CN.md#try_quat_from_axis_angle) 报告以下错误。
+
+| 错误 | 含义 | 常见原因 | 处理建议 |
+| --- | --- | --- | --- |
+| `zero_axis` | 旋转轴为零向量 | 两个端点重合 | 提供非零轴 |
+| `zero_norm` | 四元数的四个系数均为零 | 用零值表示无旋转 | 无旋转时使用单位四元数 |
+| `non_finite_input` | 角度、轴或四元数含 NaN 或无穷 | 输入计算可能溢出 | 检查角度和各分量 |
 
 ## 类型、访问与生命周期
 
@@ -65,7 +98,7 @@ import m3;
 
 | 名称 | 说明 |
 | --- | --- |
-| [`try_inverse`](api/matrix.zh-CN.md#try_inverse) [`InverseError`](api/matrix.zh-CN.md#try_inverse) | 返回近似逆矩阵或错误 |
+| [`try_inverse`](api/matrix.zh-CN.md#try_inverse) [`InverseError`](api/matrix.zh-CN.md#try_inverse) | 返回经过验证的近似逆矩阵或错误 |
 | [`inverse`](api/matrix.zh-CN.md#inverse) | 失败时返回所有元素均为 NaN 的矩阵 |
 
 ## 四元数旋转
@@ -84,6 +117,8 @@ import m3;
 ## 数值域
 
 下列条目分别列出标量及向量重载、类型限制和定义域。`constexpr` 函数能否常量求值取决于实际路径及标准库支持。运行期异常浮点输入的行为说明以 IEEE 运算、关闭浮点陷阱且未启用快速数学优化为前提。
+
+公式可查阅 [GLSL 规范的内置函数章节](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html)。M3Lib 支持的重载以各条目为准。例如，[`clamp`](api/common.zh-CN.md#clamp) 使用标量上下界，[`mix`](api/common.zh-CN.md#mix) 使用标量权重。输入检查、相等时的选择和舍入结果可能与着色器不同。文档约定返回 NaN 时只保证结果类别，符号位和载荷可能随构建配置而变化。
 
 ### 通用函数
 

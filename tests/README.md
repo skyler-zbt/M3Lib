@@ -67,11 +67,11 @@ Each guard runs in its own process. The [fixture](support/reference_checks.cppm)
 
 The mcpp script first runs three invalid-argument controls. It requires status 2 from each dispatcher before running the eleven guards. Inspect `build/mcpp-validation/guards/<profile>/summary.json` for the selected options, executable paths, target configurations and process results. The launch logs record mcpp's reported compiler and target.
 
-## Planned toolchain check
+## Checking Clang's standard library
 
-A [manual Windows build on 2026-11-09](DEV_HISTORY.md#2026-11-09--check-windows-clang-compatibility) passed five of seven numerical suites with Clang and libstdc++. Full coverage of this combination is planned. The [Xmake target](../m3/xmake.lua) adds `c++` for the GNU-style Clang driver, so the test needs to verify that the headers, the `std` module and the final link all use libstdc++.
+Use the [build guide](../docs/BUILD.md#other-toolchains) to select the standard library. Follow the [consumer instructions](../docs/BUILD.md#check-a-consuming-application) to test the [standalone example](consumer/xmake.lua) in its own directory. Its only project dependency is M3Lib, and the README example must print `14`.
 
-The planned run covers the library, a separate program importing `std` and `m3`, the numerical tests and the guards. The report will list the Clang and libstdc++ versions and keep these measurements separate from the [libc++ results](DEV_HISTORY.md#2026-12-17--cross-toolchain-regressions-and-benchmarks).
+In a verbose build, check the include search paths, the source of the `std` module and the link command together. Inspect direct dependencies of the executable as well. A successful link can still pull in both libc++ and libstdc++. After changing runtimes, reconfigure and repeat these checks, then test an incremental build. Keep clang-cl with MSVC STL separate from both GNU-style Clang configurations.
 
 ## Reference results
 
@@ -94,10 +94,12 @@ The [comparator](support/reference_checks.cppm) checks integer pairs exactly. Th
 
 `SKIP` identifies unavailable reference precision, exponent range or constant evaluation. GLM's scalar `long double` angle comparisons use double precision. The vector half-turn checks use an independent hexadecimal literal rounded to component precision. The rotation suite instantiates float and double. Only compile-time assertions establish constant evaluation.
 
+The geometry suite probes `sqrt`, `abs` and `isfinite` for seven norm assertions per type (`float`, `double`). Common math probes `fmod`, `floor` and `abs` for two remainder assertions per type (also `long double`). Each skip reports the individual probe results. Runtime tests still exercise those ranges. Near zero, separate tests require exact powers of two and check sine and arctangent at ±epsilon against the adjacent representable values.
+
 ## M3-specific checks
 
 - [Division](../docs/api/division.md) distinguishes reference-returning writes from `try_divide_into`. The latter returns `std::expected<void, DivideError>` and preserves the entire destination on failure, even when it aliases a divisor.
-- [Inversion](../docs/api/matrix.md#try_inverse) checks both entry points against reference values, including both multiplication orders, affine and projective transforms, and point recovery near singularity. Extreme inputs can produce different success decisions. The tests check error categories for `try_inverse` and all-NaN results for detected `inverse` failures.
+- [Inversion](../docs/api/matrix.md#try_inverse) checks both entry points against reference values, including both multiplication orders, affine and projective transforms, and point recovery near singularity. The tests cover signed permutations, both translation residuals, subnormal rounding, the overflow midpoint and loss of rank after rounding. They check [error categories](../docs/API.md#inverseerror) for `try_inverse` and quiet NaNs on `inverse` failure.
 - For floating-point changes, compare builds with contraction enabled and disabled on a capable target. Keep the source, compiler, standard library, optimization level and test inputs fixed. Record the actual flags and any skipped checks.
 
 ## Benchmarks

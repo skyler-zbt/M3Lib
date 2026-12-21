@@ -25,10 +25,7 @@ struct DivideError {
 
 Checked division reports the first failing component in traversal order. A vector uses the zero-based index. A matrix uses `column * R + row`. Recover the column by dividing by `R` and the row by taking the remainder.
 
-| Reason | Condition |
-| --- | --- |
-| `zero_divisor` | Divisor equals zero. |
-| `quotient_out_of_range` | Signed minimum divided by −1, including narrow integer types. |
+See [`DivideError` causes and suggested actions](../API.md#divideerror).
 
 ## try_divide
 
@@ -94,6 +91,6 @@ constexpr V& multiply_into(V& out, const V& a, const V& b) noexcept;  // (3)
 constexpr V& divide_into(V& out, const V& a, const V& b) noexcept;    // (4)
 ```
 
-**Effects** Writes the component-wise sum, difference, product or floating quotient into `out`. Overloads (1)–(3) take arithmetic elements. (4) requires floating point. Either input may alias `out`.
+**Effects** Writes the component-wise sum, difference, product or floating quotient into `out`. Overloads (1)–(3) take arithmetic elements and have the same [integer range requirements](vector.md#operators) as the corresponding operators. (4) requires floating point. Either input may alias `out`.
 
 **Return value** A reference to `out`. All operations on this page take time linear in the number of elements in the worst case.

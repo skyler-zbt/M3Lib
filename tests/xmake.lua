@@ -1,4 +1,6 @@
--- C++26 and toolchain-specific link libraries are inherited from M3Lib.
+-- Match M3Lib's language mode explicitly. Otherwise Xmake can prepend a
+-- C++20 default to the inherited C++26 flag and rebuild every module per test.
+set_languages("c++26")
 set_policy("build.c++.modules", true)
 set_policy("build.c++.modules.std", true)
 set_policy("build.c++.modules.reuse", true)

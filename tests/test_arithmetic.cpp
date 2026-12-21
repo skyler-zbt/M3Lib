@@ -43,6 +43,7 @@ static_assert(std::formattable<m3::vec3, char>);
 static_assert(!std::formattable<m3::Vec<2, wchar_t>, char>);
 static_assert(m3::c_VectorLike<m3::vec3> && m3::c_MatrixLike<m3::Mat3<float>>);
 static_assert(m3::c_MatrixLike<m3::Mat2<double>>);
+static_assert(!m3::c_ValidVecDimension<0> && !m3::c_ValidVecDimension<5>);
 static_assert(!m3::c_ValidMatrixSize<2, 3>);
 static_assert(!m3::c_DivisionInteger<bool>);
 
@@ -115,6 +116,32 @@ constexpr bool bool_array_constructors() {
 }
 
 static_assert(bool_array_constructors());
+
+template <std::signed_integral T>
+constexpr bool signed_endpoints() {
+  using V = m3::Vec<2, T>;
+  using M = m3::Mat2<T>;
+  constexpr T low = std::numeric_limits<T>::lowest();
+  constexpr T high = std::numeric_limits<T>::max();
+  constexpr V a{low, high}, b{high, low}, sum{T{-1}};
+  V value = a;
+  if (a + b != sum || T{-1} - a != b || sum - low != V{high} ||
+      m3::add_into(value, value, b) != sum ||
+      m3::subtract_into(value, value, a) != b)
+    return false;
+  M left, right, expected;
+  left[0] = a;
+  right[0] = b;
+  expected[0] = sum;
+  if (left + right != expected || expected - left != right ||
+      (left += right) != expected || (left -= right)[0] != a)
+    return false;
+  M diagonal{low};
+  return (diagonal += high)(0, 0) == T{-1} && (diagonal -= high) == M{low};
+}
+
+static_assert(signed_endpoints<signed char>() && signed_endpoints<short>());
+static_assert(signed_endpoints<int>() && signed_endpoints<long long>());
 
 constexpr bool structured_bindings() {
   m3::ivec3 value{1, 2, 3};

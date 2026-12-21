@@ -23,6 +23,9 @@ static_assert(face_normal[2] == 6 && m3::dot(edge_u, face_normal) == 0 &&
               m3::dot(edge_v, face_normal) == 0);
 static_assert(m3::reflect(m3::Vec<2, int>{int_max, 7},
                           m3::Vec<2, int>{1, 0})[0] == -int_max);
+constexpr float float_max = std::numeric_limits<float>::max();
+static_assert(m3::reflect(m3::vec2{0.f, -float_max}, m3::vec2{0.f, 1.f}) ==
+              m3::vec2{0.f, float_max});
 
 template <int L, typename T, Q Qualifier>
 void vectors() {
@@ -103,6 +106,21 @@ void cross() {
 }
 
 template <typename T, Q Qualifier>
+constexpr auto maximum_norm_vector() {
+  // Each hypotenuse divides the all-ones significand of the largest finite
+  // value: 13 divides 2^24-1 and 6361 divides 2^53-1.
+  constexpr T limit = std::numeric_limits<T>::max();
+  using V = m3::Vec<2, T, Qualifier>;
+  if constexpr (std::same_as<T, float>) {
+    constexpr T k = limit / T{13};
+    return V{T{12} * k, T{5} * k};
+  } else {
+    constexpr T k = limit / T{6361};
+    return V{T{5520} * k, T{3161} * k};
+  }
+}
+
+template <typename T, Q Qualifier>
 void geometric_limits() {
   using V2 = m3::Vec<2, T, Qualifier>;
   using V3 = m3::Vec<3, T, Qualifier>;
@@ -116,6 +134,14 @@ void geometric_limits() {
   for (int i = 0; i < 4; ++i) {
     runner.truth(normalized[i] == T{0.5}, "subnormal unit direction");
   }
+  // The sum of squares is exactly 37. Scaling first can change the last bit.
+  volatile T six = T{6};
+  const V2 ordinary{T{1}, static_cast<T>(six)};
+  const T norm = std::sqrt(T{37});
+  runner.truth(m3::length(ordinary) == norm &&
+                   m3::distance(ordinary, V2{}) == norm &&
+                   m3::normalize(ordinary) == ordinary / norm,
+               "ordinary norms use the unscaled sum of squares");
 
   constexpr int exponent = (std::numeric_limits<T>::digits + 1) / 2;
   volatile T coordinate = std::ldexp(T{1}, exponent) + T{1};
@@ -134,6 +160,33 @@ void geometric_limits() {
                "small nonzero cross products preserve orientation");
 
   constexpr T largest = std::numeric_limits<T>::max();
+  constexpr auto top = maximum_norm_vector<T, Qualifier>();
+  volatile T first = top[0];
+  const T x = first;
+  // The first leg exceeds half the hypotenuse and has the same spacing.
+  // Changing it by one ulp moves the norm past the rounding midpoint.
+  const V2 exact{x, top[1]}, lower{std::nextafter(x, T{0}), top[1]},
+      higher{std::nextafter(x, largest), top[1]};
+  const T below = std::nextafter(largest, T{0});
+  runner.truth(m3::length(exact) == largest &&
+                   m3::distance(exact, V2{}) == largest,
+               "Pythagorean norm at the largest finite value");
+  runner.truth(m3::length(lower) == below && m3::distance(V2{}, lower) == below,
+               "Pythagorean norm just below the limit");
+  runner.truth(std::isinf(m3::length(higher)) &&
+                   std::isinf(m3::distance(higher, V2{})),
+               "norm beyond the overflow midpoint");
+  runner.truth(m3::length(V4{largest / T{2}}) == largest &&
+                   std::isinf(m3::length(V4{largest})),
+               "four large components distinguish the limit from overflow");
+  if constexpr (std::same_as<T, double>) {
+    // In units of the final ulp, the sum of the two squares falls short
+    // of (2^53-1)^2 by 5599323855482337, less than a half-ulp norm step.
+    const V2 near{0x1.f6f74523b4494p1023, 0x1.7f06a466cc5d0p1021};
+    runner.truth(m3::length(near) == largest &&
+                     m3::distance(near, V2{}) == largest,
+                 "double norm below the limit rounds to the limit");
+  }
   const V2 n{T{0}, T{1}};
   const auto reflected = m3::reflect(V2{T{0}, largest}, n);
   runner.truth(reflected[0] == T{0} && reflected[1] == -largest,
@@ -330,12 +383,25 @@ void transforms() {
   const m3::Mat4<T, Qualifier> scaled_identity{scale};
   runner.truth(m3::transform_point(scaled_identity, p) == p,
                "projection cancels a representable common scale");
+  const m3::Mat4<T, Qualifier> tiny{std::numeric_limits<T>::denorm_min()};
+  runner.truth(m3::transform_point(tiny, p) == p,
+               "a nonzero subnormal w still divides the coordinates");
   if constexpr (std::numeric_limits<long double>::max_exponent >
                 2 * std::numeric_limits<T>::max_exponent + 2) {
     const T huge = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent - 1);
     const m3::Mat4<T, Qualifier> extreme{huge};
     runner.truth(m3::transform_point(extreme, p) == p,
                  "retry a non-finite homogeneous product");
+    using V = m3::Vec<3, T, Qualifier>;
+    auto overflow_w = extreme;
+    overflow_w(1, 3) = huge;
+    runner.truth(m3::transform_point(overflow_w, V{T{1}}) == V{T{0.5}},
+                 "retry when only w overflows");
+    m3::Mat4<T, Qualifier> cancel{T{1}};
+    cancel(0, 0) = huge;
+    cancel(1, 0) = -huge;
+    runner.truth(m3::transform_point(cancel, V{T{2}}) == V{T{0}, T{2}, T{2}},
+                 "retry cancelling overflowing products even for w = 1");
   }
 }
 
@@ -366,22 +432,45 @@ void qualifier() {
 
 template <typename T>
 void constant_norms() {
-  if constexpr (requires {
-                  typename std::bool_constant<(std::sqrt(T{4}) == T{2})>;
-                  typename std::bool_constant<(std::abs(T{-1}) == T{1})>;
-                  typename std::bool_constant<std::isfinite(T{1})>;
-                }) {
+  constexpr bool has_sqrt =
+      requires { typename std::bool_constant<(std::sqrt(T{4}) == T{2})>; };
+  constexpr bool has_abs =
+      requires { typename std::bool_constant<(std::abs(T{-1}) == T{1})>; };
+  constexpr bool has_isfinite =
+      requires { typename std::bool_constant<std::isfinite(T{1})>; };
+  if constexpr (has_sqrt && has_abs && has_isfinite) {
+    using V2 = m3::Vec<2, T>;
+    using V4 = m3::Vec<4, T>;
     constexpr T tiny = std::numeric_limits<T>::denorm_min();
-    constexpr m3::Vec<4, T> v{tiny};
+    constexpr V4 v{tiny};
     static_assert(m3::length(v) == T{2} * tiny);
     static_assert(m3::normalize(v)[0] == T{0.5});
+    constexpr T largest = std::numeric_limits<T>::max();
+    static_assert(m3::normalize(V4{largest})[0] == T{0.5});
+    constexpr auto top = maximum_norm_vector<T, Q::aligned_none>();
+    static_assert(m3::length(top) == largest);
+    static_assert(m3::distance(top, V2{}) == largest);
+    static_assert(m3::length(V4{largest}) ==
+                  std::numeric_limits<T>::infinity());
+    // Each square fits but their sum would overflow in constant evaluation.
+    constexpr V4 large{std::sqrt(largest) * T{0.75}};
+    static_assert(m3::normalize(large)[0] == T{0.5});
+    constexpr V2 ordinary{T{1}, T{6}};
+    constexpr T norm = std::sqrt(T{37});
+    static_assert(m3::length(ordinary) == norm);
+    static_assert(m3::distance(ordinary, V2{}) == norm);
+    static_assert(m3::normalize(ordinary) == ordinary / norm);
   } else {
-    std::println("SKIP constexpr norms: missing constexpr math support");
+    std::println("SKIP constexpr norms ({}): 10 assertions, sqrt={}, abs={}, "
+                 "isfinite={}",
+                 std::same_as<T, float> ? "float" : "double", has_sqrt, has_abs,
+                 has_isfinite);
   }
 }
 
 void constant_results() {
   constant_norms<float>();
+  constant_norms<double>();
   const auto integer_length = m3::length(m3::Vec<2, int>{50000, 0});
   runner.check(integer_length,
                glm::length(test::GVec<2, long double>{50000.0L, 0.0L}),

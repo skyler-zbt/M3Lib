@@ -76,3 +76,25 @@ At translation ranges of ±10⁷ and ±10⁸, a prototype returned finite result
 At runtime, [`inverse`](matrix_math.cppm) can use a cofactor expansion for 4×4 binary32 matrices when `double` has at least 53 significand bits. It checks column scales before computing minors, then screens the normalized determinant, the finiteness of the result and coefficient growth. For an affine transform with linear block L and translation t, it preserves the exact bottom row `(0, 0, 0, 1)` and computes `−L⁻¹t` after division to avoid underflow in translation cofactors. When translation alone triggers a recheck, both product orders must pass, including the translation terms. An unsuitable candidate falls back to `try_inverse`. Other matrix sizes, component types and constant evaluation continue to use pivoted elimination.
 
 In the [benchmark of the implemented algorithm](../../tests/DEV_HISTORY.md#2026-12-18--inverse-dispatch), the same translation ranges yielded 407 and 31 additional finite results relative to the previous wrapper around `try_inverse`. At ±10⁸, 4,051 of 4,096 candidates required a second inversion. The benchmark also records the cost of falling back on near-singular inputs. These figures depend on the input distribution.
+
+### 2026-12-20 · Interpolation, constant evaluation and small cofactors
+
+The scalar `mod` and `smoothstep` now accept explicitly specified const floating types. Vector `smoothstep` checks the shared interval once. For ordinary widths, it clamps each input before subtraction and division. This order avoids overflowing the ratio when a large input lies outside a narrow interval. Extreme widths still use the scaled scalar calculation.
+
+For `length`, `distance` and `normalize`, constant evaluation now tries the same order of squaring and accumulation as the runtime path. Conservative bounds guard each multiply and add. Scaling remains necessary near overflow and for very small sums. Fused operations and the choice of path can still change rounding.
+
+The largest entry in a column can hide a much smaller term. In the 4×4 `float` inverse, a cofactor could underflow even when division by the determinant would produce a representable result. For matrices that pass the column scale checks, a nonzero magnitude below 2⁻³⁰ now selects `double` for the cofactors, including the affine translation. This avoids rounding the inverse linear block to `float` before computing that translation. Both precisions retain the exact affine bottom row and the existing checks. With large translations, rounding can change which candidates pass both residual tests.
+
+### 2026-12-20 · Inverse cancellation and the upper limit of a norm
+
+Rounding two nearly equal products can turn an exact zero into a nonzero projective divisor or erase a small inverse translation. The runtime 4×4 `float` inverse now recomputes selected cofactors from the input entries, retaining the low parts of the products and sums. After successful pivoting, `try_inverse` can also refine the inverse image of the origin. A replacement must pass both residual checks.
+
+For a floating vector with a component at least half the maximum finite magnitude, `length` and `distance` now scale by a power of two. Near the upper limit, the calculation uses a wider sum for `float` or compensates for rounding in the sum of squares and the square root for the other floating types.
+
+### 2026-12-21 · Inverse quality, rank and failure classification
+
+[Both inverse functions](matrix_math.cppm) share the adjugate calculation and recovery code. Binary32 cofactors use double precision. Cancellation in a minor can trigger recomputation from the input. The inverse translation is computed before the linear block is rounded. The ordinary function can return early using component error estimates and a norm bound. The checked function verifies both products at the scale of their individual terms and establishes full rank separately. Verification accounts for proven underflow in final rounding.
+
+A zero working pivot cannot establish singularity. An intermediate overflow cannot establish overflow of the exact inverse. The two elimination passes and origin refinement were removed. Bounded integer arithmetic supports exact minors and nearest-even division across the exponent ranges of binary32 and binary64. Wider formats can exceed the workspace.
+
+[`InverseError`](../../docs/API.md#inverseerror) no longer has `zero_pivot` or `out_of_range`. Callers should distinguish confirmed `singular` and `result_overflow` from `numerical_failure` and `unreliable_result`. Non-finite input still takes precedence.

@@ -239,3 +239,25 @@ Each compiler also built, linked and ran 13 isolated programs. All 29 negative c
 All three toolchains passed 25/25 cases in both Debug and Release with Xmake 3.1.3. In each mode GCC and Clang ran 426,206 runtime checks each and MSVC ran 425,226. MSVC skipped checks requiring wider range or precision from `long double`. Clang and MSVC skipped one compile-time norm check that depends on constant evaluation of math functions. MSVC Debug ran the full suite with `/Od /MD` and also passed the 14 regular programs with `/Od /MDd`.
 
 In incremental Release builds, changes to vector storage, matrix storage, shared pointer constraints and vector operators caused Xmake to rebuild 17, 9, 17 and 15 library module units respectively. The rebuilt units matched the import dependencies on all three toolchains. An offline Release build with mcpp 2026.12.13.2 and local GCC 16.2.0 passed all 14 programs, 3 invalid-argument controls and 11 termination tests.
+
+### 2026-12-20 · Numerical limits and standard library selection
+
+New checks cover explicitly const floating template arguments, the two overflow guards in `mod`, signed zeros, extreme interpolation intervals, integer endpoints, small transcendental results and the constant and runtime paths for vector norms. The [inverse tests](test_inverse.cpp) include exact powers of two for projective and affine cofactors and translation cancellation. The [consumer project](consumer/xmake.lua) checks the README example with only the public settings of M3Lib.
+
+On Windows x64, Xmake 3.1.3 passed 25/25 tests and the separate consumer in eight configurations. GCC 16.2.0 and Clang 23.1.8 with libc++ passed Debug and Release. Clang 23.1.8 with UCRT64 libstdc++ passed Release. Each ran 427,180 runtime checks. MSVC 19.52 passed Debug (`/MD`) and Release, and clang-cl 22.1.3 passed Release. Each ran 426,192 checks with MSVC STL. No program directly imported both libc++ and libstdc++. Three invalid argument controls per configuration returned 2.
+
+The Clang and MSVC configurations skipped six `mod` and fourteen norm static assertions that require constant evaluation of math functions. MSVC STL builds also skipped three groups requiring wider `long double` range or precision. In independent Clang builds, both floating-point contraction modes passed the full suite. The 14 regular programs passed with AddressSanitizer and UndefinedBehaviorSanitizer. The offline mcpp Release run with GCC 16.2.0 passed 14 programs, three invalid argument controls and eleven termination tests.
+
+### 2026-12-20 · Cancellation and maximum finite lengths
+
+The inverse tests solve for the image of the origin analytically. They check exact zero and small nonzero divisors, neighboring inputs, axis permutations and constant homogeneous scales. The geometry tests use integer Pythagorean triples to hit the maximum finite length and its two neighboring input cases. The `mod` test checks the constant evaluation requirements of the quotient and product guards separately. The consumer checks that M3Lib exports C++26 and uses that setting locally to avoid an extra language mode in Xmake.
+
+The eight Windows x64 configurations above passed all 25 tests and the separate consumer again. Each run made 427,323 runtime checks or 426,335 with MSVC STL. Clang and MSVC skipped six `mod` and twenty norm static assertions. The three `long double` limitations with MSVC STL were unchanged.
+
+### 2026-12-21 · Inverse rounding boundaries and two-sided checks
+
+[Inversion tests](test_inverse.cpp) now cover rank loss after rounding, the largest finite value and overflow midpoint, subnormal rounding, translation errors in both orders and signed row and column permutations. The [DirectXMath comparison](test_directxmath.cpp) and [benchmarks](BENCHMARKS.md) exercise both entry points separately. With contraction disabled, all three toolchains passed the result and raw CSV checks for 74 two-library cases and 45 three-library cases.
+
+On Windows x64, GCC 16.2.0, Clang 23.1.8 with libc++ and MSVC 19.52 each ran Debug and two Release configurations, with contraction off and on in Release. All nine Xmake 3.1.3 configurations passed 25/25 tests. Each GCC and Clang run performed 431,832 runtime checks and each MSVC run performed 430,840. MSVC Debug encountered C1902 with `/Zi` and passed with `/Od /MD /Z7`. A separate set of 64 binary32 inputs matched constant evaluation bit for bit in all six optimized configurations.
+
+Of 3,805 binary32 inputs, ordinary and checked successes rose from 1,953 and 1,941 respectively to 3,032 on GCC with contraction off. For another 160 invertible inputs, the correctly rounded inverse lost rank and both functions rejected it. On the same machine, median ordinary 4×4 binary32 batch times rose from 34.4 to 39.1 ns for routine models, fell from 112.5 to 51.6 ns for combined view and projection matrices and rose from 196.9 to 913.3 ns for difficult inputs. These measurements depend on the input distribution.

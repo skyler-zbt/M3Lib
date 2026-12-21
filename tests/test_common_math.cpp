@@ -16,6 +16,13 @@ static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
 static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
 static_assert(m3::step(0.5f, 0.5f) == 1.f);
 static_assert(m3::smoothstep(0.f, 1.f, 0.5f) == 0.5f);
+static_assert(m3::smoothstep<const float>(0.f, 1.f, 0.25f) == 0.15625f);
+static_assert(m3::smoothstep(0.f, std::numeric_limits<float>::min(), 8.f) ==
+              1.f);
+static_assert(m3::smoothstep(0.f, std::numeric_limits<float>::min(),
+                             m3::vec2{-8.f, 8.f}) == m3::vec2{0.f, 1.f});
+static_assert(m3::smoothstep(-std::numeric_limits<double>::max(),
+                             std::numeric_limits<double>::max(), 0.) == 0.5);
 constexpr m3::vec3 samples{0.f, 2.f, 4.f};
 static_assert(m3::step(2.f, samples) == m3::vec3{0.f, 1.f, 1.f});
 static_assert(m3::smoothstep(1.f, 3.f, samples) == m3::vec3{0.f, 0.5f, 1.f});
@@ -93,6 +100,14 @@ void floating() {
     runner.vector(m3::max(x, bound), G{y}, "max vector signed tie", true);
     runner.vector(m3::min(x, y), G{y}, "min scalar bound signed tie", true);
     runner.vector(m3::max(x, y), G{y}, "max scalar bound signed tie", true);
+    runner.check(m3::clamp(-y, y, T{1}), -y, "clamp retains input zero", true);
+    runner.vector(m3::clamp(x, y, T{1}), G{-y}, "clamp vector zero", true);
+    for (T weight : {T{0}, T{1}, std::numeric_limits<T>::max()}) {
+      runner.check(m3::mix(-y, y, weight), -y, "mix equal zero endpoints",
+                   true);
+      runner.vector(m3::lerp(x, bound, weight), G{-y},
+                    "lerp equal zero endpoints", true);
+    }
   }
   const T constant_mod = m3::mod(T{1}, static_cast<T>(0.1));
   volatile T runtime_one = T{1}, runtime_tenth = static_cast<T>(0.1);
@@ -210,6 +225,59 @@ void qualifier() {
 }
 
 template <typename T>
+void floating_limits() {
+  constexpr T large = std::numeric_limits<T>::max();
+  constexpr T small = std::numeric_limits<T>::min();
+  constexpr T tiny = std::numeric_limits<T>::denorm_min();
+  const T x = T{-5};
+  runner.truth(m3::mod<const T>(x, T{3}) == T{1} && m3::mod(x, T{3}) == T{1} &&
+                   m3::smoothstep<const T>(T{-6}, T{-2}, x) == T{0.15625},
+               "explicit const floating arguments and deduction");
+  // The quotient overflows for these powers of two. The exact remainder is 0.
+  runner.truth(m3::mod<const T>(T{8}, small) == T{0} &&
+                   m3::mod(T{-8}, tiny) == T{0},
+               "mod quotient overflow");
+  // The quotient rounds down to -2. Forming -2 * divisor would overflow.
+  constexpr T divisor = large * T{0.75};
+  constexpr T residue = divisor - (large - divisor);
+  runner.truth(m3::mod<const T>(-large, divisor) == residue &&
+                   m3::mod(large, -divisor) == -residue,
+               "mod product overflow and sign correction");
+  constexpr bool has_fmod = requires {
+    typename std::bool_constant<(std::fmod(T{8}, small) == T{0})>;
+  };
+  constexpr bool has_floor =
+      requires { typename std::bool_constant<(std::floor(T{-1.5}) == T{-2})>; };
+  constexpr bool has_abs =
+      requires { typename std::bool_constant<(std::abs(T{-1}) == T{1})>; };
+  // The quotient guard returns before floor. Only the product guard needs it.
+  constexpr bool can_reduce = has_fmod && has_abs;
+  if constexpr (can_reduce)
+    static_assert(m3::mod<const T>(T{8}, small) == T{0});
+  if constexpr (can_reduce && has_floor) {
+    static_assert(m3::mod<const T>(-large, divisor) == residue);
+  } else {
+    constexpr auto type = std::same_as<T, float>    ? "float"
+                          : std::same_as<T, double> ? "double"
+                                                    : "long double";
+    std::println("SKIP constexpr mod ({}): {}, fmod={}, floor={}, abs={}", type,
+                 can_reduce ? "1 assertion" : "2 assertions", has_fmod,
+                 has_floor, has_abs);
+  }
+  const m3::Vec<4, T> input{-large, T{0}, tiny, large};
+  runner.truth(m3::smoothstep(T{0}, tiny, input) ==
+                   m3::Vec<4, T>{T{0}, T{0}, T{1}, T{1}},
+               "narrowest smoothstep interval");
+  // At t = 2^-20 the cubic is exactly representable in binary32 and binary64.
+  runner.truth(m3::smoothstep(T{0}, T{1}, T{0x1p-20}) == T{0x1.7ffffp-39},
+               "tiny nonzero smoothstep result");
+  const m3::Vec<4, T> wide{-large, -large / 2, large / 2, large};
+  runner.truth(m3::smoothstep(-large, large, wide) ==
+                   m3::Vec<4, T>{T{0}, T{0.15625}, T{0.84375}, T{1}},
+               "scaled smoothstep endpoints and quarter points");
+}
+
+template <typename T>
 void interpolation_limits() {
   constexpr T tiny = std::numeric_limits<T>::denorm_min();
   constexpr T large = std::numeric_limits<T>::max();
@@ -270,6 +338,9 @@ int main(int argc, char **argv) {
                "mod rounds the product below the fallback threshold");
   interpolation_limits<float>();
   interpolation_limits<double>();
+  floating_limits<float>();
+  floating_limits<double>();
+  floating_limits<long double>();
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

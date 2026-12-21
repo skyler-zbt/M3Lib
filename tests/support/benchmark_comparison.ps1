@@ -18,7 +18,7 @@ function Get-BenchmarkCases {
     'vec4/sqrt'
     foreach ($dimension in 2..4) {
         if ($Threeway -and $dimension -ne 4) { continue }
-        foreach ($op in 'add', 'multiply', 'component_multiply', 'component_divide', 'inverse',
+        foreach ($op in 'add', 'multiply', 'component_multiply', 'component_divide', 'inverse', 'try_inverse',
                  'multiply_precomputed_inverse_right', 'multiply_precomputed_inverse_left',
                  'matrix_vector', 'vector_matrix') {
             "mat$dimension/$op"
@@ -268,6 +268,7 @@ function Invoke-BenchmarkComparison {
             ''
             "Each time is the median nanoseconds per object for batches of $Count objects over $Samples samples."
             'A ratio above 1 means M3 took longer. See tests/BENCHMARKS.md for inputs and measurement limits.'
+            'In try_inverse rows only M3 performs checked inversion. Reference libraries time ordinary inversion.'
             ''
             if ($threeway) {
                 '| Case | M3 ns | GLM ns | DirectXMath ns | M3/GLM | M3/DirectXMath |'

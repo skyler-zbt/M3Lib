@@ -118,13 +118,7 @@ constexpr Quat<T, Q> conjugate(const Quat<T, Q>& q) noexcept;
 enum class RotationError { zero_axis, zero_norm, non_finite_input };
 ```
 
-| 枚举值 | 条件 |
-| --- | --- |
-| `zero_axis` | 旋转轴的三个分量均为零，即使旋转角为零也会报错 |
-| `zero_norm` | 四元数的四个系数均为零 |
-| `non_finite_input` | 角度、轴分量或四元数系数中存在无穷大或 NaN |
-
-函数先检查角度，再检查旋转轴。例如，非有限角度与零轴同时出现时，返回 `non_finite_input`。
+函数先检查角度，再检查旋转轴。非有限角度与零轴同时出现时，返回 `non_finite_input`。即使角度为零，也须提供非零轴。参阅 [`RotationError` 的原因和处理建议](../API.zh-CN.md#rotationerror)。
 
 ## try_normalize
 

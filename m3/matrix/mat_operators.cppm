@@ -101,7 +101,7 @@ component_multiply(const Mat<C, R, T, Q> &a,
   return detail::mat_hadamard<detail::Mul>(a, b);
 }
 
-template <int C, int R, std::floating_point T, Qualifier Q>
+template <int C, int R, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Mat<C, R, T, Q> component_divide(const Mat<C, R, T, Q> &a,
                                            const Mat<C, R, T, Q> &b) noexcept {
@@ -143,7 +143,7 @@ constexpr Mat<C, R, T, Q> operator*(T s, const Mat<C, R, T, Q> &a) noexcept {
   return detail::mat_scalar_left<detail::Mul>(s, a);
 }
 
-template <int C, int R, std::floating_point T, Qualifier Q>
+template <int C, int R, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
 constexpr Mat<C, R, T, Q> operator/(const Mat<C, R, T, Q> &a, T s) noexcept {
   return detail::mat_scalar_right<detail::Div>(a, s);
@@ -208,7 +208,7 @@ constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, T s) noexcept {
   return a;
 }
 
-template <int C, int R, std::floating_point T, Qualifier Q>
+template <int C, int R, c_FloatingPoint T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator/=(Mat<C, R, T, Q> &a, T s) noexcept {
   for (std::size_t c = 0; c < C; ++c)
     a[c] /= s;

@@ -33,6 +33,9 @@ void check_success(const M &matrix, std::string_view name, Verify verify) {
 template <int N, typename T, Q Qualifier>
 void compare(const test::GMat<N, T> &input, std::string_view name) {
   using M = m3::Mat<N, N, T, Qualifier>;
+  constexpr M diagonal{T{2}};
+  static_assert(m3::inverse(diagonal)(0, 0) == T{0.5});
+  static_assert(m3::try_inverse(diagonal).value()(N - 1, N - 1) == T{0.5});
   static_assert(HasInverse<M>);
   static_assert(
       std::same_as<decltype(m3::inverse(std::declval<const M &>())), M>);
@@ -209,8 +212,8 @@ void failures() {
   };
   M input{1.0};
   input[1] = input[0];
-  check(input, m3::InverseError::zero_pivot, "duplicate columns");
-  check(M{}, m3::InverseError::zero_pivot, "zero matrix");
+  check(input, m3::InverseError::singular, "duplicate columns");
+  check(M{}, m3::InverseError::singular, "zero matrix");
   for (double invalid : {std::numeric_limits<double>::quiet_NaN(),
                          std::numeric_limits<double>::infinity(),
                          -std::numeric_limits<double>::infinity()}) {
@@ -220,29 +223,29 @@ void failures() {
   }
   input = M{1.0};
   input(1, 1) = std::numeric_limits<double>::denorm_min();
-  check(input, m3::InverseError::out_of_range,
+  check(input, m3::InverseError::result_overflow,
         "inverse outside representable range");
 
-  // The first reciprocal overflows. Scaling exposes the next zero pivot.
+  // A reciprocal would overflow before elimination reaches the zero row.
   input(0, 0) = std::numeric_limits<double>::denorm_min();
   input(1, 1) = 0.0;
-  check(input, m3::InverseError::zero_pivot,
-        "column scaling reports the failure detected on retry");
+  check(input, m3::InverseError::singular,
+        "exact dependence takes priority over intermediate overflow");
+  input(0, N - 1) = std::numeric_limits<double>::infinity();
+  check(input, m3::InverseError::non_finite_input,
+        "non-finite input takes priority over dependence");
 }
 
 template <int N, typename T>
 void check_dependent(const m3::Mat<N, N, T> &matrix, std::string_view name) {
   const auto checked = m3::try_inverse(matrix);
-  runner.truth(!checked &&
-                   (checked.error() == m3::InverseError::zero_pivot ||
-                    checked.error() == m3::InverseError::unreliable_result),
-               name);
+  runner.truth(!checked && checked.error() == m3::InverseError::singular, name);
   for (T value : m3::inverse(matrix).to_column_major_array()) {
     runner.truth(std::isnan(value), name);
   }
 }
 
-constexpr bool unreliable_inverses() {
+constexpr bool dependent_sums() {
   constexpr double columns3[]{10000000006., 10000000007., 20000000013.,
                               1.,           10000000006., 10000000007.,
                               2.,           4.,           6.};
@@ -250,11 +253,11 @@ constexpr bool unreliable_inverses() {
                              2,      5, 100044, 100051, 3, 6,      9, 18};
   const auto a = m3::try_inverse(m3::Mat3<double>{columns3});
   const auto b = m3::try_inverse(m3::Mat4<float>{columns4});
-  return !a && a.error() == m3::InverseError::unreliable_result && !b &&
-         b.error() == m3::InverseError::unreliable_result;
+  return !a && a.error() == m3::InverseError::singular && !b &&
+         b.error() == m3::InverseError::singular;
 }
 
-static_assert(unreliable_inverses());
+static_assert(dependent_sums());
 
 // In binary64, rounding each product can hide the dependency in both AX and XA.
 constexpr double sum_column3[]{24, 14, -11, 28, 18, 2, 52, 32, -9};
@@ -277,6 +280,98 @@ constexpr bool large_translation() {
 }
 
 static_assert(large_translation());
+
+void inverse_cofactor_cancellation() {
+  using M = m3::Mat4<float>;
+  constexpr float u = 0x1p-60f, v = 0x1p-53f;
+  const auto check_origin = [](const M &matrix, float w, float z) {
+    check_success(matrix, "inverse projection of the origin",
+                  [&](const auto &inv, const auto &label) {
+                    runner.truth(inv(3, 3) == w, label + " denominator");
+                    runner.truth(m3::transform_point(inv, m3::vec3{}).z() == z,
+                                 label + " projected z");
+                  });
+  };
+
+  // Subtracting row 0 from row 2 gives w = 0. Row 3 then gives z = 1.
+  // Vary the unrelated last entry across the cofactor precision threshold.
+  for (float d : {0.f, u, 0x1p-31f, 0x1p-30f}) {
+    const float repeated[]{1,    0.1f, 1,    0, 1, 1.4f, 1, 0,
+                           0.1f, 1,    0.1f, 1, 0, 0,    1, d};
+    check_origin(M{repeated}, 0.f, 1.f);
+  }
+  // A change of one binary32 step in a single entry gives w = -delta.
+  // There are no tiny nonzero matrix entries to trigger wider arithmetic.
+  for (float delta : {-0x1p-27f, 0.f, 0x1p-27f}) {
+    const float adjacent[]{1, 0.2f,         1, 0, 1, 1.4f, 1, 0, 0.1f,
+                           1, 0.1f + delta, 1, 0, 0, 1,    0};
+    check_origin(M{adjacent}, -delta, delta == 0.f ? 1.f : -1.f / delta);
+  }
+
+  // Solve A * (x,y,z,w) = (0,0,0,1). Here x = 1, y = -u, z = u-1.
+  constexpr float tiny[]{1, u, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0};
+  check_origin(M{tiny}, -u, 0x1p60f);
+  for (float term : {-0x1p-119f, 0x1p-119f, -u, std::nextafter(u, 0.f),
+                     std::nextafter(u, 1.f)}) {
+    M varying{tiny};
+    varying(0, 1) = term;
+    check_origin(varying, -term, 1.f / term);
+  }
+
+  // The first two equations imply x + 1.5y = 0. With z = 1 the third
+  // equation gives w = -u, even when the two large products round apart.
+  constexpr float finite[]{1,     v,     1, 0, -1.5f * v, -1.5f, 1.5f, 0,
+                           1.25f, 1.25f, u, 1, 0,         0,     1,    0};
+  check_origin(M{finite}, -u, -0x1p60f);
+  // Permuting input axes transposes the permutations in the inverse.
+  for (int c = 0; c < 4; ++c) {
+    for (int r = 0; r < 4; ++r) {
+      M permuted{finite};
+      std::swap(permuted[3], permuted[c]);
+      for (int j = 0; j < 4; ++j)
+        std::swap(permuted(j, 3), permuted(j, r));
+      for (float sign : {-1.f, 1.f}) {
+        auto input = permuted;
+        input[c] *= sign;
+        check_success(input, "cancellation after signed row and column swaps",
+                      [&](const auto &inv, const auto &label) {
+                        runner.truth(inv(r, c) == -sign * u, label);
+                      });
+      }
+    }
+  }
+
+  // Subtracting the last two linear equations leaves x = -u. The scaled
+  // case gives x = -2^-25 / (s-u), which rounds to -2^-15 in binary32.
+  constexpr float affine[]{0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 1, u, 0, 1};
+  constexpr float s = 0x1p-10f;
+  constexpr float scaled[]{0, s, u, 0, s,       s,        s, 0,
+                           0, s, s, 0, 0x1p30f, 0x1p-25f, 0, 1};
+  check_success(M{affine}, "inverse translation after cancellation",
+                [=](const auto &inv, const auto &label) {
+                  runner.truth(inv(3, 0) == -u, label);
+                });
+  // Scaling the homogeneous row changes w and the translation by the same
+  // factor. The Cartesian image of the origin must remain unchanged.
+  for (const float scale : {2.f, -0.5f, 0x1p-16f, 0x1p16f}) {
+    M homogeneous{affine};
+    homogeneous(3, 3) = scale;
+    for (float offset : {u, 0x1p-28f}) {
+      homogeneous(3, 1) = offset;
+      check_success(homogeneous, "constant homogeneous scale",
+                    [=](const auto &inv, const auto &label) {
+                      runner.truth(inv(3, 0) == -offset / scale, label + " x");
+                      runner.truth(m3::transform_point(inv, m3::vec3{}).x() ==
+                                       -offset,
+                                   label + " projected x");
+                    });
+    }
+  }
+  check_success(M{scaled}, "inverse translation after scaled cancellation",
+                [](const auto &inv, const auto &label) {
+                  runner.truth(inv(3, 0) == -0x1p-15f, label);
+                });
+}
 
 void inverse_4x4_edge_cases() {
   // The last two columns are the sum and difference of the first two.
@@ -305,28 +400,29 @@ void inverse_4x4_edge_cases() {
                    "non-finite translation returns all NaNs");
   }
 
-  // The linear block is well conditioned, but rounding -1e8 / 3 to float
-  // leaves a translation of magnitude 2 in the product with the input.
-  m3::Mat4<float> far{1.f};
-  far(0, 0) = 3.f;
-  far(3, 0) = 1e8f;
-  const auto rejected = m3::try_inverse(far);
-  runner.truth(!rejected &&
-                   rejected.error() == m3::InverseError::unreliable_result,
-               "large translation fails the residual check");
-  for (float entry : m3::inverse(far).to_column_major_array())
-    runner.truth(std::isnan(entry), "unreliable inverse returns all NaNs");
-
-  // With inverse scale 10 and inverse offset -167772144, AX leaves about
-  // 0.35 units of translation but XA leaves 6. Checking only AX would pass.
-  far(0, 0) = 0.1f;
-  far(3, 0) = 16777215.f;
-  const auto reverse = m3::try_inverse(far);
-  runner.truth(!reverse &&
-                   reverse.error() == m3::InverseError::unreliable_result,
-               "inverse times input fails the translation check");
-  for (float entry : m3::inverse(far).to_column_major_array())
-    runner.truth(std::isnan(entry), "check both orders of affine products");
+  // The stored matrix is triangular. Check both orders in double so
+  // cancellation in float cannot hide the different translation residuals.
+  const auto translation = [](float scale, float offset, float expected) {
+    m3::Mat4<float> a{1.f};
+    a(0, 0) = scale;
+    a(3, 0) = offset;
+    const auto valid = [&](const auto &x) {
+      const double ax = double(scale) * x(3, 0);
+      const double xa = double(x(0, 0)) * offset;
+      return std::abs(ax + offset) <=
+                 std::numeric_limits<float>::epsilon() * std::abs(ax) &&
+             std::abs(xa + x(3, 0)) <=
+                 std::numeric_limits<float>::epsilon() * std::abs(xa);
+    };
+    check_success(a, "scaled translation", [&](auto x, const auto &label) {
+      runner.truth(x(0, 0) == 1.f / scale && x(3, 0) == expected && valid(x),
+                   label);
+      x(3, 0) = 0;
+      runner.truth(!valid(x), label + " rejects missing translation");
+    });
+  };
+  translation(3.f, 1e8f, -33333334.f);
+  translation(0.1f, 16777215.f, -167772144.f);
 
   // The cofactor for the translation underflows at 2^-154, but the inverse
   // translation -2^-70 / 2^-42 is exactly representable.
@@ -346,6 +442,64 @@ void inverse_4x4_edge_cases() {
   check_success(small, "small offset with a normal determinant",
                 [](const auto &result, const auto &label) {
                   runner.truth(result(3, 0) == -0x1p-102f, label);
+                });
+
+  // The x,w block is [e,s; s,0]. Its inverse has bottom-right entry
+  // -e/s^2, even though the corresponding cofactor e*s^2 underflows.
+  m3::Mat4<float> projection{0x1p-30f};
+  projection(0, 0) = 0x1p-100f;
+  projection(0, 3) = projection(3, 0) = 0x1p-30f;
+  projection(3, 3) = 0.f;
+  check_success(projection, "projective cofactor underflow",
+                [](const auto &result, const auto &label) {
+                  runner.truth(result(3, 3) == -0x1p-40f, label);
+                  const auto origin = m3::transform_point(result, m3::vec3{});
+                  runner.truth(origin == m3::vec3{-0x1p70f, 0.f, 0.f},
+                               label + " preserves perspective division");
+                });
+
+  // The same loss can occur in the linear block of an affine matrix.
+  m3::Mat4<float> shear{0x1p-18f};
+  shear(3, 3) = 1.f;
+  shear(1, 0) = 0x1p-140f;
+  check_success(shear, "affine shear cofactor underflow",
+                [](const auto &result, const auto &label) {
+                  runner.truth(result(1, 0) == -0x1p-104f, label);
+                });
+
+  // Pivot division and column scaling can both lose the smallest subnormal.
+  // Cofactors still give the exact entry -2^-149 / (2 * 2^-4).
+  m3::Mat4<float> mixed{2.f};
+  mixed(3, 3) = 1.f;
+  mixed(1, 0) = 0x1p-149f;
+  mixed(1, 1) = 0x1p-4f;
+  mixed(1, 2) = 2.f;
+  check_success(mixed, "representable subnormal shear",
+                [](const auto &x, const auto &label) {
+                  runner.truth(x(1, 0) == -0x1p-146f, label);
+                });
+
+  // The inverse x translation is -(3t / 3 - t). Rounding 1/3 to float
+  // before multiplying by 3t in double leaves a spurious offset.
+  m3::Mat4<float> offset{1.f};
+  offset(0, 0) = offset(1, 0) = 3.f;
+  offset(3, 0) = 3.f * 0x1p18f;
+  offset(3, 1) = 0x1p18f;
+  offset(3, 2) = 0x1p-40f;
+  check_success(offset, "wide inverse translation cancellation",
+                [](const auto &result, const auto &label) {
+                  runner.truth(result(3, 0) == 0.f, label);
+                });
+
+  // The inverse shear -2^-151 rounds to zero in float. Its contribution
+  // to the inverse translation is still representable.
+  m3::Mat4<float> shifted{2.f};
+  shifted(3, 3) = 1.f;
+  shifted(1, 0) = 0x1p-149f;
+  shifted(3, 1) = 0x1p10f;
+  check_success(shifted, "translation survives final shear underflow",
+                [](const auto &x, const auto &label) {
+                  runner.truth(x(1, 0) == 0 && x(3, 0) == 0x1p-141f, label);
                 });
 
   // A maps (1, 0, -1) to (d, 0, 0). A rounded cofactor inverse can pass
@@ -403,6 +557,89 @@ void dependent_rows_and_columns() {
                "one unit of separation gives a valid nonzero pivot");
 }
 
+// det(A) = -3, but rounding its inverse makes row 1 the negative of row 0.
+constexpr bool rounded_rank_loss() {
+  constexpr float values[]{15000001, 15000004, 15000002, 15000005};
+  const auto result = m3::try_inverse(m3::Mat2<float>{values});
+  return !result && result.error() == m3::InverseError::unreliable_result;
+}
+
+static_assert(rounded_rank_loss());
+
+constexpr bool upper_boundary(float correction) {
+  // (A^-1)(2,0) = -2^128 + correction. Half an ULP below 2^128
+  // rounds to infinity, but even the next larger correction gives -max.
+  m3::Mat3<float> a{1.f};
+  a(1, 0) = -0x1p88f;
+  a(2, 1) = 0x1p40f;
+  a(2, 0) = -correction;
+  const auto result = m3::try_inverse(a);
+  if (correction <= 0x1p103f)
+    return !result && result.error() == m3::InverseError::result_overflow;
+  return result && (*result)(2, 0) == -std::numeric_limits<float>::max() &&
+         m3::inverse(a)(2, 0) == (*result)(2, 0);
+}
+
+static_assert(upper_boundary(0x1p103f));
+static_assert(upper_boundary(0x1.000002p103f));
+
+void rounding_boundaries() {
+  // The product of the two large entries overflows. The off-diagonal
+  // inverse entries still round to the reciprocals of those entries.
+  const auto extreme = []<typename T>() {
+    const auto large = std::numeric_limits<T>::max();
+    m3::Mat2<T> a{T{1}};
+    a(0, 1) = a(1, 0) = large;
+    const auto x = m3::try_inverse(a);
+    if (!x) {
+      runner.truth(std::numeric_limits<T>::max_exponent > 1024 &&
+                       x.error() == m3::InverseError::numerical_failure,
+                   "unresolved exponent span");
+      for (T value : m3::inverse(a).to_column_major_array())
+        runner.truth(std::isnan(value), "unresolved range returns NaNs");
+      return;
+    }
+    const T reciprocal = T{1} / large;
+    runner.truth((*x)(0, 0) == 0 && (*x)(1, 1) == 0 &&
+                     (*x)(0, 1) == reciprocal && (*x)(1, 0) == reciprocal,
+                 "extreme but representable inverse");
+  };
+  extreme.operator()<double>();
+  extreme.operator()<long double>();
+  runner.truth(rounded_rank_loss(), "rounded inverse loses rank");
+  constexpr float values[]{15000001, 15000004, 15000002, 15000005};
+  for (float x : m3::inverse(m3::Mat2<float>{values}).to_column_major_array())
+    runner.truth((std::bit_cast<std::uint32_t>(x) & 0x7fc00000u) == 0x7fc00000u,
+                 "rank loss returns quiet NaNs");
+
+  // Two exact ratios lie just below the same binary32 midpoint. A
+  // binary64 intermediate can land on it. Check both enclosing values.
+  constexpr float b[]{0x1.fffffcp-1f, -0x1.ffffeep-25f, -1, 1};
+  check_success(
+      m3::Mat2<float>{b}, "adjacent rounding endpoints",
+      [](const auto &x, const auto &label) {
+        for (int c = 0; c < 2; ++c)
+          runner.truth(x(c, 0) == 0x1.000002p0f || x(c, 0) == 0x1.000004p0f,
+                       label);
+        runner.truth(x(0, 1) == 0x1.fffff4p-25f && x(1, 1) == 1, label);
+      });
+  for (float c : {0x1p104f, 0x1.000002p103f, 0x1p103f, 0x1.fffffep102f})
+    runner.truth(upper_boundary(c), "nearest-even overflow boundary");
+  // Exact off-diagonal inverse is -t/4, including the halfway cases.
+  for (int i = 1; i <= 6; ++i) {
+    m3::Mat2<float> a{2.f};
+    a(1, 0) = static_cast<float>(i) * 0x1p-149f;
+    check_success(a, "round subnormal once",
+                  [i](const auto &x, const auto &label) {
+                    const float expected =
+                        i <= 2 ? 0.f : (i < 6 ? -0x1p-149f : -0x1p-148f);
+                    runner.truth(x(0, 0) == 0.5f && x(1, 1) == 0.5f &&
+                                     x(1, 0) == expected && x(0, 1) == 0,
+                                 label);
+                  });
+  }
+}
+
 constexpr bool rounded_subnormal_quotient(float small) {
   constexpr float large = 0x1p100f;
   const float columns[]{large, 0.f, 1.5f * small, small};
@@ -422,11 +659,8 @@ constexpr bool rounded_subnormal_product(float small) {
   const float columns[]{0x1p100f, 1.5f * small, 0.f, small};
   const m3::Mat2<float> matrix{columns};
   const auto result = m3::try_inverse(matrix);
-  if (!result) {
-    return result.error() == m3::InverseError::out_of_range;
-  }
-  return result->to_column_major_array() ==
-         std::array{0x1p-100f, -0x1.8p-100f, 0.f, 0x1p49f};
+  return result && result->to_column_major_array() ==
+                       std::array{0x1p-100f, -0x1.8p-100f, 0.f, 0x1p49f};
 }
 
 static_assert(rounded_subnormal_product(0x1p-49f));
@@ -498,7 +732,7 @@ constexpr bool underflow_during_elimination(float large, float small) {
   const m3::Mat2<float> matrix{columns};
   const auto result = m3::try_inverse(matrix);
   if (!result)
-    return result.error() == m3::InverseError::out_of_range;
+    return false;
   // For large * small == 1, the inverse has columns (small,-small), (0,large).
   // Losing the elimination term small * small would give a zero in the first
   // column.
@@ -519,6 +753,8 @@ int main() {
   failures<3>();
   failures<4>();
   inverse_4x4_edge_cases();
+  rounding_boundaries();
+  inverse_cofactor_cancellation();
   dependent_rows_and_columns<float>();
   dependent_rows_and_columns<double>();
   dependent_rows_and_columns<long double>();
@@ -529,11 +765,10 @@ int main() {
   check_dependent(m3::Mat4<double>{sum_column4}, "binary64 dependent columns");
   runner.truth(large_translation(),
                "exact cancellation in a large translation");
-  runner.truth(unreliable_inverses(),
-               "reject large dependent row combinations");
+  runner.truth(dependent_sums(), "reject large dependent row combinations");
   volatile float tiny_column = 0x1p-49f;
   runner.truth(rounded_subnormal_quotient(tiny_column),
-               "retry after a subnormal quotient lost precision");
+               "preserve a small quotient before multiplication");
   runner.truth(rounded_subnormal_product(tiny_column),
                "detect precision loss in a subnormal elimination product");
   runner.truth(scaled_fixture(0x1p127f, 0x1p-128f),
@@ -547,8 +782,7 @@ int main() {
   runner.truth(rounded_difference_limit(),
                "inverse near the rounded difference limit");
   volatile float small = 0x1p-100f;
-  runner.truth(
-      underflow_during_elimination(0x1p100f, small),
-      "inverse retains the amplified coefficient or reports range failure");
+  runner.truth(underflow_during_elimination(0x1p100f, small),
+               "inverse retains the amplified coefficient");
   return runner.finish("Inverse GLM reference tests");
 }

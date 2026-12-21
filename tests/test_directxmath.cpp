@@ -85,7 +85,12 @@ void matrices() {
     auto compound = a;
     compound *= b;
     runner.matrix(compound, dx::XMMatrixMultiply(da, db), "A *= B");
-    runner.matrix(m3::inverse(a), dx::XMMatrixInverse(nullptr, da), "inverse");
+    const auto reference = dx::XMMatrixInverse(nullptr, da);
+    runner.matrix(m3::inverse(a), reference, "inverse");
+    const auto checked = m3::try_inverse(a);
+    runner.truth(checked.has_value(), "try_inverse succeeds");
+    if (checked)
+      runner.matrix(*checked, reference, "try_inverse");
     const V v{1, -2, 3, 1};
     // DirectXMath transforms row vectors; transpose for M3's column-vector
     // product.

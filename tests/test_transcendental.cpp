@@ -124,6 +124,24 @@ void type() {
   functions<4, T, Qualifier>();
 }
 
+template <typename T>
+void near_zero() {
+  // The first correction to sin(x) and atan(x) is O(x^3). At epsilon it
+  // is smaller than half an ulp. Allow one adjacent result on either side.
+  constexpr T small = std::numeric_limits<T>::epsilon();
+  for (T x : {-small, small}) {
+    const T low = std::nextafter(x, T{-1});
+    const T high = std::nextafter(x, T{1});
+    const T sine = m3::sin(x), angle = m3::atan(x);
+    runner.truth(low <= sine && sine <= high, "sin near zero within one ulp");
+    runner.truth(low <= angle && angle <= high,
+                 "atan near zero within one ulp");
+  }
+  runner.truth(m3::sqrt(T{0x1p-80}) == T{0x1p-40} &&
+                   m3::inversesqrt(T{0x1p80}) == T{0x1p-40},
+               "exact tiny roots of powers of two");
+}
+
 template <Q Qualifier>
 void qualifier() {
   type<float, Qualifier>();
@@ -134,6 +152,9 @@ void qualifier() {
 } // namespace
 
 int main() {
+  near_zero<float>();
+  near_zero<double>();
+  near_zero<long double>();
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

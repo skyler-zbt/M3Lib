@@ -19,7 +19,7 @@ Selects the requested alignment of a [vector](vector.md#vec), each column of a [
 | `aligned_medium` | 16 |
 | `aligned_high` | 32 |
 
-**Notes** Two enumerators can request the same alignment. Padding at the end of a column can change the stride. Use [packed export](matrix.md#to_column_major_array) for a contiguous array of coefficients.
+**Notes** Two enumerators can request the same alignment. `aligned_low` depends on the platform ABI. Padding can change the column stride, but a three-component vector still has only three accessible elements. Use [packed export](matrix.md#to_column_major_array) for a contiguous array of coefficients. Check the target buffer layout separately before uploading to a shader.
 
 ## c_Arithmetic, c_FloatingPoint, c_DivisionInteger
 
@@ -32,7 +32,7 @@ template<class T> concept c_DivisionInteger = /* ... */;
 | Concept | Satisfied when |
 | --- | --- |
 | `c_Arithmetic<T>` | `T` is a cv-unqualified arithmetic type, including `bool`. |
-| `c_FloatingPoint<T>` | `T` is a floating-point type. |
+| `c_FloatingPoint<T>` | `T` is a floating-point type, possibly cv-qualified. |
 | `c_DivisionInteger<T>` | `T` is an integral type other than possibly cv-qualified `bool`. |
 
 Containers also require `c_Arithmetic<T>`. For a read-only vector use `const Vec<3, float>`.

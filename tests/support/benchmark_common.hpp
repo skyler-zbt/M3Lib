@@ -37,6 +37,7 @@ enum class MatrixOp {
   component_multiply,
   component_divide,
   inverse,
+  try_inverse,
   multiply_inverse_right,
   multiply_inverse_left,
   mat_vec,
@@ -155,6 +156,9 @@ void vector_kernel(
 template <MatrixOp Op>
 constexpr bool transform_op =
     Op == MatrixOp::point || Op == MatrixOp::direction;
+template <MatrixOp Op>
+constexpr bool inverse_op =
+    Op == MatrixOp::inverse || Op == MatrixOp::try_inverse;
 template <bool M3, MatrixOp Op, int N>
 using MatrixInputB = std::conditional_t<
     transform_op<Op>, Vector<M3, 3>,
@@ -184,11 +188,17 @@ void matrix_kernel(const Matrix<M3, N> *a, const MatrixInputB<M3, Op, N> *b,
         out[i] = m3::component_divide(a[i], b[i]);
       else
         out[i] = test::component_divide(a[i], b[i]);
-    } else if constexpr (Op == MatrixOp::inverse) {
-      if constexpr (M3)
-        out[i] = m3::inverse(a[i]);
-      else
+    } else if constexpr (inverse_op<Op>) {
+      if constexpr (!M3)
         out[i] = glm::inverse(a[i]);
+      else if constexpr (Op == MatrixOp::inverse)
+        out[i] = m3::inverse(a[i]);
+      else {
+        const auto result = m3::try_inverse(a[i]);
+        if (!result)
+          throw std::runtime_error("try_inverse rejected a benchmark input");
+        out[i] = *result;
+      }
     } else if constexpr (Op == MatrixOp::multiply_inverse_right)
       out[i] = a[i] * b[i];
     else if constexpr (Op == MatrixOp::multiply_inverse_left)
@@ -338,7 +348,7 @@ void matrix_case(Config &config, std::string_view operation) {
   for (std::size_t i = 0; i < config.count; ++i) {
     ga[i] = input_value<Matrix<false, N>>(state);
     gb[i] = input_value<MatrixInputB<false, Op, N>>(state);
-    if constexpr (Op == MatrixOp::inverse) {
+    if constexpr (inverse_op<Op>) {
       // The diagonal is larger than the sum of all off-diagonal terms.
       // Input construction is outside the timed kernels, not an inverse oracle.
       ga[i] *= 0.125f;
@@ -350,7 +360,7 @@ void matrix_case(Config &config, std::string_view operation) {
       for (int diagonal = 0; diagonal < N; ++diagonal)
         gb[i][diagonal][diagonal] += static_cast<float>(N);
       // These cases time only reuse of an inverse. Generate it once with
-      // GLM and share its exact float bits with M3; inverse() has its own case.
+      // GLM and share its exact float bits with M3.
       gb[i] = glm::inverse(gb[i]);
     }
     ma[i] = test::as_m3(ga[i]);
@@ -367,6 +377,7 @@ void matrix_core(Config &config) {
   matrix_case<MatrixOp::component_multiply, N>(config, "component_multiply");
   matrix_case<MatrixOp::component_divide, N>(config, "component_divide");
   matrix_case<MatrixOp::inverse, N>(config, "inverse");
+  matrix_case<MatrixOp::try_inverse, N>(config, "try_inverse");
   matrix_case<MatrixOp::multiply_inverse_right, N>(
       config, "multiply_precomputed_inverse_right");
   matrix_case<MatrixOp::multiply_inverse_left, N>(

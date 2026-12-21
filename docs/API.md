@@ -11,17 +11,50 @@ import m3;
 
 `m3` exports fixed-size CPU math types and functions in namespace `m3`. Use this module as the public entry point. Import `std` explicitly for standard library names, formatting and structured bindings of vectors and returned arrays. The implementation modules, partitions and `m3::detail` names can change independently.
 
-[Types](#types-access-and-lifetime) · [Matrices](#matrix-products-and-storage) · [Division](#division-and-write-back) · [Inverse](#matrix-inverse) · [Rotations](#quaternion-rotations) · [Math functions](#numerical-domains)
+[Errors](#errors) · [Types](#types-access-and-lifetime) · [Matrices](#matrix-products-and-storage) · [Division](#division-and-write-back) · [Inverse](#matrix-inverse) · [Rotations](#quaternion-rotations) · [Math functions](#numerical-domains)
 
 **Reading an entry** Each link opens a declaration or expression table with its requirements. Adjacent overloads share parameter and return descriptions. Short declarations omit diagnostic attributes and template parameters deduced from `V` and `M`. Complete examples start with `import`.
 
 ## Choosing between ordinary and `try_` functions
 
-When both forms accept the same input, choose either one. For a floating-point square matrix `m`, use [`inverse(m)`](api/matrix.md#inverse) if subsequent calculations can tolerate NaNs on failure. Use [`try_inverse(m)`](api/matrix.md#try_inverse) to skip an object or report why the operation failed.
+For a floating-point square matrix `m`, use [`inverse(m)`](api/matrix.md#inverse) if subsequent calculations can tolerate NaNs on failure. Use [`try_inverse(m)`](api/matrix.md#try_inverse) to skip an object or report why the operation failed.
 
 A `try_` function performs the full operation and returns a `std::expected`. Use the result directly on success or read `.error()` on failure. [`try_divide_into`](api/division.md#try_divide_into) writes to its output only when every quotient is valid. On failure the output stays unchanged.
 
 The available forms depend on the input type. For example, [integer division](api/division.md) offers only the `try_` form.
+
+## Errors
+
+### InverseError
+
+[`try_inverse`](api/matrix.md#try_inverse) reports one of the following errors on failure.
+
+| Error | Meaning | Common cause | Suggested action |
+| --- | --- | --- | --- |
+| `non_finite_input` | A matrix entry is NaN or infinite | An earlier calculation overflowed | Check the source of the matrix |
+| `singular` | The stored matrix has no inverse | Zero scale along an axis | Check the scale or skip the object |
+| `result_overflow` | An entry of the exact inverse rounds to infinity | Very small scale | Use a type with a wider exponent range |
+| `numerical_failure` | Computation or classification was inconclusive | Exponents may span too wide a range | Change units or precision |
+| `unreliable_result` | The candidate failed verification | Rounding may have reduced its rank | Discard the result or increase precision |
+
+### DivideError
+
+[Integer division](api/division.md#divideerror-dividereason) reports the first error in `reason` (`DivideReason`) and `component`. The zero-based index is the vector component or `column * R + row` for a matrix.
+
+| Reason | Meaning | Common cause | Suggested action |
+| --- | --- | --- | --- |
+| `zero_divisor` | The divisor is zero | A divisor vector contains a zero | Check the corresponding divisor |
+| `quotient_out_of_range` | The quotient exceeds the element range | Signed minimum divided by −1 | Convert to a wider integer type first |
+
+### RotationError
+
+[`try_normalize`](api/rotation.md#try_normalize) and [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) report the following errors.
+
+| Error | Meaning | Common cause | Suggested action |
+| --- | --- | --- | --- |
+| `zero_axis` | The rotation axis is zero | Two endpoints coincide | Supply a nonzero axis |
+| `zero_norm` | All quaternion coefficients are zero | Using zero for no rotation | Use the identity quaternion for no rotation |
+| `non_finite_input` | An angle, axis or quaternion contains NaN or infinity | Input calculation may have overflowed | Check the angle and components |
 
 ## Types, access and lifetime
 
@@ -65,7 +98,7 @@ The available forms depend on the input type. For example, [integer division](ap
 
 | Name | Description |
 | --- | --- |
-| [`try_inverse`](api/matrix.md#try_inverse) [`InverseError`](api/matrix.md#try_inverse) | Return an approximate inverse or an error |
+| [`try_inverse`](api/matrix.md#try_inverse) [`InverseError`](api/matrix.md#try_inverse) | Return a checked approximate inverse or an error |
 | [`inverse`](api/matrix.md#inverse) | Return an all-NaN matrix on failure |
 
 ## Quaternion rotations
@@ -84,6 +117,8 @@ The available forms depend on the input type. For example, [integer division](ap
 ## Numerical domains
 
 The functions below include scalar and vector overloads where specified. Each entry lists its accepted types and input domain. `constexpr` permits constant evaluation when the selected path and standard library support it. Run-time handling of exceptional floating-point inputs assumes IEEE arithmetic with traps disabled and no fast-math.
+
+Use the [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) as a formula reference. The tables here list the overloads M3Lib implements. For example, [`clamp`](api/common.md#clamp) takes scalar bounds, and [`mix`](api/common.md#mix) takes a scalar weight. M3Lib's input checks, tie rules and rounding can differ from shader operations. A documented NaN result specifies its category only. Its sign and payload may vary across builds.
 
 ### Common functions
 
