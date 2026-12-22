@@ -65,7 +65,7 @@ The design called for error reporting that lets a batch continue after an invali
 
 - Removed automatic compilation database generation from [Xmake](../xmake.lua). It had scanned reference targets even during a library-only build.
 - Moved `Qualifier` into `m3` and adopted the `c_` prefix for concepts. The public module stopped re-exporting all of `m3.detail` and the storage base modules. Template constraints rejected cv-qualified elements and unsupported matrix shapes.
-- Added `try_divide` and `try_inverse`. Indexing a temporary vector or matrix with `operator[]` returned a component or column by value. Matrices gained bounded column views and a packed column-major export. See the [type and lifetime rules](API.md#types-access-and-lifetime).
+- Added `try_divide` and `try_inverse`. Indexing a [temporary vector](api/vector.md#element-access) or [temporary matrix](api/matrix.md#operator-operator) with `operator[]` returned a component or column by value. Matrices gained [bounded column views](api/matrix.md#column_span) and a [packed column-major export](api/matrix.md#to_column_major_array).
 
 ### 2026-12-09 · Set the quaternion and Transform design
 

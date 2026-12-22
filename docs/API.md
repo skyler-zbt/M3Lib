@@ -2,20 +2,238 @@
 
 [Home](../README.md) · [简体中文](API.zh-CN.md)
 
-## Synopsis
+M3Lib provides fixed-size vectors, matrices, quaternions and mathematical operations for the CPU. Use `import m3;` for the public interface. All names below belong to namespace `m3` except for standard library specializations.
 
-```cpp
-import std;
-import m3;
-```
+## Contents
 
-`m3` exports fixed-size CPU math types and functions in namespace `m3`. Use this module as the public entry point. Import `std` explicitly for standard library names, formatting and structured bindings of vectors and returned arrays. The implementation modules, partitions and `m3::detail` names can change independently.
+1. [Types](#types)
+2. [Concepts](#concepts)
+3. [Functions](#functions)
+   1. [Vectors](#vectors)
+   2. [Matrix products and storage](#matrix-products-and-storage)
+   3. [Division and write-back](#division-and-write-back)
+   4. [Common functions](#common-functions)
+   5. [Powers and logarithms](#powers-and-logarithms)
+   6. [Angles and trigonometry](#angles-and-trigonometry)
+   7. [Geometry](#geometry)
+   8. [Matrix inverse](#matrix-inverse)
+   9. [Quaternion rotations](#quaternion-rotations)
+   10. [Homogeneous transforms](#homogeneous-transforms)
+4. [Helper classes](#helper-classes)
+5. [Notes](#notes)
+   1. [Numerical domains](#numerical-domains)
+   2. [Choosing between ordinary and `try_` functions](#choosing-between-ordinary-and-try_-functions)
+6. [Errors](#errors)
+   1. [Error types](#error-types)
+   2. [InverseError](#inverseerror)
+   3. [DivideError](#divideerror)
+   4. [RotationError](#rotationerror)
+   5. [Error handling](#error-handling)
+7. [Synopsis](#synopsis)
 
-[Errors](#errors) · [Types](#types-access-and-lifetime) · [Matrices](#matrix-products-and-storage) · [Division](#division-and-write-back) · [Inverse](#matrix-inverse) · [Rotations](#quaternion-rotations) · [Math functions](#numerical-domains)
+## Types
 
-**Reading an entry** Each link opens a declaration or expression table with its requirements. Adjacent overloads share parameter and return descriptions. Short declarations omit diagnostic attributes and template parameters deduced from `V` and `M`. Complete examples start with `import`.
+Exported by module `m3` · Namespace `m3`
 
-## Choosing between ordinary and `try_` functions
+| Name | Description |
+| --- | --- |
+| [`Vec`](api/vector.md#vec) | Vector of one to four components (class template) |
+| [`vec2`](api/vector.md#type-aliases) [`vec3`](api/vector.md#type-aliases) [`vec4`](api/vector.md#type-aliases) | Single-precision vectors |
+| [`ivec2`](api/vector.md#type-aliases) [`ivec3`](api/vector.md#type-aliases) [`ivec4`](api/vector.md#type-aliases) | Integer vectors |
+| [`Mat`](api/matrix.md#mat) | Column-major square matrix of order two to four (class template) |
+| [`Mat2`](api/matrix.md#type-aliases) [`Mat3`](api/matrix.md#type-aliases) [`Mat4`](api/matrix.md#type-aliases) | Alias templates for square matrices of order two to four |
+| [`Quat`](api/rotation.md#quat) [`quat`](api/rotation.md#quat) | Quaternion class template and its single-precision alias |
+| [`Qualifier`](api/types.md#qualifier) | Alignment of vectors, matrix columns and quaternions (enumeration) |
+
+## Concepts
+
+Exported by module `m3` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`c_Arithmetic`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) | CV-unqualified arithmetic type |
+| [`c_FloatingPoint`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) | Floating-point type |
+| [`c_DivisionInteger`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) | Integer type other than `bool` or cv-qualified `bool` |
+| [`c_ValidVecDimension`](api/types.md#c_validvecdimension-c_validmatrixsize) | Supported vector dimensions |
+| [`c_ValidMatrixSize`](api/types.md#c_validvecdimension-c_validmatrixsize) | Supported matrix sizes |
+| [`c_VectorLike`](api/types.md#c_vectorlike-c_matrixlike) | Type requirements for a fixed-size vector |
+| [`c_MatrixLike`](api/types.md#c_vectorlike-c_matrixlike) | Type requirements for a fixed-size matrix |
+
+## Functions
+
+### Vectors
+
+Exported by module `m3.vector` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`Vec::Vec`](api/vector.md#vecvec) | Constructs a vector |
+| [`operator[]`](api/vector.md#element-access) | Accesses a component by index |
+| [`x, y, z, w`](api/vector.md#element-access) [`r, g, b, a`](api/vector.md#element-access) [`s, t, p, q`](api/vector.md#element-access) | Accesses position, color or texture components by name |
+| [`value_ptr`](api/vector.md#value_ptr) | Returns a pointer to the first component |
+| [`get`](api/vector.md#get) | Accesses a component by compile-time index |
+| [`operator+`](api/vector.md#operators) [`operator-`](api/vector.md#operators) [`operator*`](api/vector.md#operators) [`operator/`](api/vector.md#operators) | Performs component-wise arithmetic, with division for floating-point types only |
+| [`operator+=`](api/vector.md#operators) [`operator-=`](api/vector.md#operators) [`operator*=`](api/vector.md#operators) [`operator/=`](api/vector.md#operators) | Stores the result in the left operand |
+| [`operator==`](api/vector.md#operators) [`operator!=`](api/vector.md#operators) | Compares two vectors for equality |
+
+### Matrix products and storage
+
+Exported by module `m3.matrix` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`Mat::Mat`](api/matrix.md#matmat) | Constructs a square matrix |
+| [`operator[]`](api/matrix.md#operator-operator) [`operator()`](api/matrix.md#operator-operator) | Accesses a column or an element by column and row |
+| [`column_span`](api/matrix.md#column_span) | Returns a view of one column |
+| [`to_column_major_array`](api/matrix.md#to_column_major_array) | Copies all entries into a packed column-major array |
+| [`operator*`](api/matrix.md#products) | Multiplies matrices or a matrix and a vector |
+| [`operator*=`](api/matrix.md#products) | Stores the matrix product in the left operand |
+| [`component_multiply`](api/matrix.md#component_multiply-component_divide) [`component_divide`](api/matrix.md#component_multiply-component_divide) | Multiplies or divides corresponding entries, with division for floating-point types only |
+| [`operator+`](api/matrix.md#other-operators) [`operator-`](api/matrix.md#other-operators) [`operator*`](api/matrix.md#other-operators) [`operator/`](api/matrix.md#other-operators) | Performs entrywise addition, subtraction, negation and scalar arithmetic |
+| [`operator+=`](api/matrix.md#other-operators) [`operator-=`](api/matrix.md#other-operators) [`operator*=`](api/matrix.md#other-operators) [`operator/=`](api/matrix.md#other-operators) | Assigns sums, differences or the result of scalar arithmetic |
+| [`operator==`](api/matrix.md#other-operators) [`operator!=`](api/matrix.md#other-operators) | Compares two matrices for equality |
+
+### Division and write-back
+
+Exported by module `m3.vector` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`try_divide`](api/division.md#try_divide) | Divides an integer vector by another vector or by a scalar |
+| [`try_divide_into`](api/division.md#try_divide_into) | Writes the integer vector quotient if every component succeeds |
+| [`add_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`subtract_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Writes a vector sum or difference |
+| [`multiply_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Writes a component-wise product or floating-point quotient |
+
+Exported by module `m3.matrix` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`try_divide`](api/division.md#try_divide) | Divides an integer matrix by a scalar |
+| [`try_component_divide`](api/division.md#try_component_divide) | Divides integer matrices entry by entry |
+
+### Common functions
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`mix`](api/common.md#mix) | Linear interpolation and extrapolation |
+| [`lerp`](api/common.md#lerp) | Equivalent to `mix` |
+| [`clamp`](api/common.md#clamp) | Restricts a value to a closed interval |
+| [`abs`](api/common.md#abs) | Absolute value |
+| [`sign`](api/common.md#sign) | Sign of a value |
+| [`floor`](api/common.md#floor) | Rounds toward negative infinity |
+| [`ceil`](api/common.md#ceil) | Rounds toward positive infinity |
+| [`fract`](api/common.md#fract) | Fractional part relative to `floor` |
+| [`mod`](api/common.md#mod) | Floating-point remainder using a floored quotient |
+| [`min`](api/common.md#min) | Smaller of two values |
+| [`max`](api/common.md#max) | Larger of two values |
+| [`step`](api/common.md#step) | Threshold function |
+| [`smoothstep`](api/common.md#smoothstep) | Cubic interpolation between two edges |
+
+### Powers and logarithms
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`pow`](api/transcendental.md#pow) | Raises a base to a power |
+| [`sqrt`](api/transcendental.md#sqrt) | Square root |
+| [`inversesqrt`](api/transcendental.md#inversesqrt) | Reciprocal square root |
+| [`exp`](api/transcendental.md#exp) | Natural exponential |
+| [`exp2`](api/transcendental.md#exp2) | Base-2 exponential |
+| [`log`](api/transcendental.md#log) | Natural logarithm |
+| [`log2`](api/transcendental.md#log2) | Base-2 logarithm |
+
+### Angles and trigonometry
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`sin`](api/transcendental.md#sin) | Sine |
+| [`cos`](api/transcendental.md#cos) | Cosine |
+| [`tan`](api/transcendental.md#tan) | Tangent |
+| [`asin`](api/transcendental.md#asin) | Inverse sine |
+| [`acos`](api/transcendental.md#acos) | Inverse cosine |
+| [`atan`](api/transcendental.md#atan) | Inverse tangent |
+| [`atan2`](api/transcendental.md#atan2) | Polar angle from two coordinates |
+| [`radians`](api/transcendental.md#radians) | Converts degrees to radians |
+| [`degrees`](api/transcendental.md#degrees) | Converts radians to degrees |
+
+### Geometry
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`dot`](api/geometry.md#dot) | Dot product |
+| [`cross`](api/geometry.md#cross) | Three-dimensional cross product |
+| [`length`](api/geometry.md#length) | Euclidean norm |
+| [`distance`](api/geometry.md#distance) | Euclidean distance between points |
+| [`normalize`](api/geometry.md#normalize) | Unit vector in the same direction |
+| [`reflect`](api/geometry.md#reflect) | Reflection at a surface |
+| [`refract`](api/geometry.md#refract) | Refraction or total internal reflection |
+
+### Matrix inverse
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`inverse`](api/matrix.md#inverse) | Returns an approximate inverse or a matrix of NaNs on failure |
+| [`try_inverse`](api/matrix.md#try_inverse) | Returns a verified approximate inverse or an error |
+
+### Quaternion rotations
+
+Exported by module `m3.quaternion` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`Quat::Quat`](api/rotation.md#quatquat) | Constructs the identity quaternion |
+| [`Quat::from_xyzw`](api/rotation.md#from_xyzw) | Constructs from raw coefficients |
+| [`Quat::to_xyzw`](api/rotation.md#to_xyzw) | Copies the coefficients into an array |
+| [`Quat::x, y, z, w`](api/rotation.md#x-y-z-w) | Reads individual coefficients |
+| [`operator*`](api/rotation.md#operator) | Hamilton product and rotation composition |
+| [`conjugate`](api/rotation.md#conjugate) | Quaternion conjugate |
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`try_normalize`](api/rotation.md#try_normalize) | Checks and normalizes a quaternion |
+| [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) | Constructs a unit quaternion from an axis and an angle |
+| [`rotate`](api/rotation.md#rotate) | Rotates a three-dimensional vector |
+| [`to_mat3`](api/rotation.md#to_mat3) | Converts a rotation to a 3×3 matrix |
+| [`to_mat4`](api/rotation.md#to_mat4) | Embeds a rotation in a 4×4 matrix |
+
+### Homogeneous transforms
+
+Exported by module `m3.math` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`transform_point`](api/rotation.md#transform_point) | Transforms a point and divides by the homogeneous coordinate when nonzero |
+| [`transform_direction`](api/rotation.md#transform_direction) | Transforms a direction without translation |
+
+## Helper classes
+
+Exported by module `m3.vector` · Namespace `std`
+
+| Name | Description |
+| --- | --- |
+| [`std::tuple_size`](api/vector.md#stdtuple_size-stdtuple_element) [`std::tuple_element`](api/vector.md#stdtuple_size-stdtuple_element) | Enables structured bindings for vectors |
+| [`std::formatter`](api/vector.md#stdformatter) | Formats a vector in component order |
+
+## Notes
+
+### Numerical domains
+
+Each function entry lists the overloads, accepted types and input domain. `constexpr` permits constant evaluation when the selected path and standard library support it. Run-time handling of exceptional floating-point inputs assumes IEEE arithmetic with traps disabled and no fast-math.
+
+Use the [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) as a formula reference. The tables here list the overloads M3Lib implements. For example, [`clamp`](api/common.md#clamp) takes scalar bounds, and [`mix`](api/common.md#mix) takes a scalar weight. M3Lib's input checks, tie rules and rounding can differ from shader operations. A documented NaN result specifies its category only. Its sign and payload may vary across builds.
+
+### Choosing between ordinary and `try_` functions
 
 For a floating-point square matrix `m`, use [`inverse(m)`](api/matrix.md#inverse) if subsequent calculations can tolerate NaNs on failure. Use [`try_inverse(m)`](api/matrix.md#try_inverse) to skip an object or report why the operation failed.
 
@@ -25,26 +243,39 @@ The available forms depend on the input type. For example, [integer division](ap
 
 ## Errors
 
+### Error types
+
+Exported by module `m3` · Namespace `m3`
+
+| Name | Description |
+| --- | --- |
+| [`InverseError`](#inverseerror) | Matrix inversion errors (enumeration) |
+| [`DivideError`](#divideerror) | Cause and component index of the first invalid quotient (class) |
+| [`DivideReason`](#divideerror) | Integer division errors (enumeration) |
+| [`RotationError`](#rotationerror) | Quaternion normalization and axis-angle construction errors (enumeration) |
+
 ### InverseError
 
 [`try_inverse`](api/matrix.md#try_inverse) reports one of the following errors on failure.
 
 | Error | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
-| `non_finite_input` | A matrix entry is NaN or infinite | An earlier calculation overflowed | Check the source of the matrix |
-| `singular` | The stored matrix has no inverse | Zero scale along an axis | Check the scale or skip the object |
-| `result_overflow` | An entry of the exact inverse rounds to infinity | Very small scale | Use a type with a wider exponent range |
-| `numerical_failure` | Computation or classification was inconclusive | Exponents may span too wide a range | Change units or precision |
-| `unreliable_result` | The candidate failed verification | Rounding may have reduced its rank | Discard the result or increase precision |
+| `InverseError::non_finite_input` | A matrix entry is NaN or infinite | An earlier calculation overflowed | Check the source of the matrix |
+| `InverseError::singular` | The stored matrix has no inverse | Zero scale along an axis | Check the scale or skip the object |
+| `InverseError::result_overflow` | An entry of the exact inverse rounds to infinity | Very small scale | Use a type with a wider exponent range |
+| `InverseError::numerical_failure` | Computation or classification was inconclusive | Exponents may span too wide a range | Change units or precision |
+| `InverseError::unreliable_result` | The candidate failed verification | Rounding may have reduced its rank | Discard the result or increase precision |
 
 ### DivideError
 
-[Integer division](api/division.md#divideerror-dividereason) reports the first error in `reason` (`DivideReason`) and `component`. The zero-based index is the vector component or `column * R + row` for a matrix.
+[`try_divide`](api/division.md#try_divide) · [`try_component_divide`](api/division.md#try_component_divide) · [`try_divide_into`](api/division.md#try_divide_into)
+
+In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifies the cause and `component` gives the zero-based index of the first failing component. For matrices the index is `column * R + row`.
 
 | Reason | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
-| `zero_divisor` | The divisor is zero | A divisor vector contains a zero | Check the corresponding divisor |
-| `quotient_out_of_range` | The quotient exceeds the element range | Signed minimum divided by −1 | Convert to a wider integer type first |
+| `DivideReason::zero_divisor` | The divisor is zero | A divisor vector contains a zero | Check the corresponding divisor |
+| `DivideReason::quotient_out_of_range` | The quotient exceeds the element range | Signed minimum divided by −1 | Convert to a wider integer type first |
 
 ### RotationError
 
@@ -52,113 +283,34 @@ The available forms depend on the input type. For example, [integer division](ap
 
 | Error | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
-| `zero_axis` | The rotation axis is zero | Two endpoints coincide | Supply a nonzero axis |
-| `zero_norm` | All quaternion coefficients are zero | Using zero for no rotation | Use the identity quaternion for no rotation |
-| `non_finite_input` | An angle, axis or quaternion contains NaN or infinity | Input calculation may have overflowed | Check the angle and components |
+| `RotationError::zero_axis` | The rotation axis is zero | Two endpoints coincide | Supply a nonzero axis |
+| `RotationError::zero_norm` | All quaternion coefficients are zero | Using zero for no rotation | Use the identity quaternion for no rotation |
+| `RotationError::non_finite_input` | An angle, axis or quaternion contains NaN or infinity | Input calculation may have overflowed | Check the angle and components |
 
-## Types, access and lifetime
-
-| Name | Description |
-| --- | --- |
-| [`Qualifier`](api/types.md#qualifier) | Alignment of vectors, matrix columns and quaternions |
-| [`c_Arithmetic`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) [`c_FloatingPoint`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) [`c_DivisionInteger`](api/types.md#c_arithmetic-c_floatingpoint-c_divisioninteger) | Scalar constraints |
-| [`c_ValidVecDimension`](api/types.md#c_validvecdimension-c_validmatrixsize) [`c_ValidMatrixSize`](api/types.md#c_validvecdimension-c_validmatrixsize) | Supported dimensions |
-| [`c_VectorLike`](api/types.md#c_vectorlike-c_matrixlike) [`c_MatrixLike`](api/types.md#c_vectorlike-c_matrixlike) | Structural requirements for fixed-size types |
-| [`Vec`](api/vector.md#vec) [`vec2`](api/vector.md#vec) [`vec3`](api/vector.md#vec) [`vec4`](api/vector.md#vec) [`ivec2`](api/vector.md#vec) [`ivec3`](api/vector.md#vec) [`ivec4`](api/vector.md#vec) | One to four components and convenience aliases |
-| [`Vec::Vec`](api/vector.md#vecvec) | Zero initialization, broadcast, components or a copied range |
-| [`operator[]`](api/vector.md#element-access) [`x/y/z/w`](api/vector.md#element-access) [`r/g/b/a`](api/vector.md#element-access) [`s/t/p/q`](api/vector.md#element-access) | Access by index or name |
-| [`value_ptr`](api/vector.md#value_ptr) | Borrow contiguous components from an lvalue |
-| [`get`](api/vector.md#get) [`std::tuple_size`](api/vector.md#get) [`std::tuple_element`](api/vector.md#get) | Compile-time indexing and structured bindings |
-| [`operator+`](api/vector.md#operators) [`operator-`](api/vector.md#operators) [`operator*`](api/vector.md#operators) [`operator/`](api/vector.md#operators) [`operator==`](api/vector.md#operators) [`operator!=`](api/vector.md#operators) | Component arithmetic, compound assignment and equality |
-| [`std::formatter`](api/vector.md#stdformatter) | Default vector format |
-
-## Matrix products and storage
-
-| Name | Description |
-| --- | --- |
-| [`Mat`](api/matrix.md#mat) [`Mat2`](api/matrix.md#mat) [`Mat3`](api/matrix.md#mat) [`Mat4`](api/matrix.md#mat) | Square matrix types, orders 2–4 |
-| [`Mat::Mat`](api/matrix.md#matmat) | Zero, diagonal or column-major construction |
-| [`operator[]`](api/matrix.md#operator-operator) [`operator()`](api/matrix.md#operator-operator) | Select a column or an entry by column and row |
-| [`column_span`](api/matrix.md#column_span) | Borrow a single column |
-| [`to_column_major_array`](api/matrix.md#to_column_major_array) | Pack coefficients into an owning array |
-| [`operator*`](api/matrix.md#products) [`operator*=`](api/matrix.md#products) | Matrix products and left or right vector multiplication |
-| [`component_multiply`](api/matrix.md#component_multiply-component_divide) [`component_divide`](api/matrix.md#component_multiply-component_divide) | Entrywise operations, scalar arithmetic and comparisons |
-
-## Division and write-back
-
-| Name | Description |
-| --- | --- |
-| [`DivideError`](api/division.md#divideerror-dividereason) [`DivideReason`](api/division.md#divideerror-dividereason) | Reason and index of the first invalid quotient |
-| [`try_divide`](api/division.md#try_divide) | Divide integer vectors component by component, or an integer vector or matrix by an integer scalar |
-| [`try_component_divide`](api/division.md#try_component_divide) | Checked integer matrix quotients |
-| [`try_divide_into`](api/division.md#try_divide_into) | Write only if every integer quotient is valid |
-| [`add_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`subtract_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`multiply_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Write a vector and return it by reference |
-
-## Matrix inverse
-
-| Name | Description |
-| --- | --- |
-| [`try_inverse`](api/matrix.md#try_inverse) [`InverseError`](api/matrix.md#try_inverse) | Return a checked approximate inverse or an error |
-| [`inverse`](api/matrix.md#inverse) | Return an all-NaN matrix on failure |
-
-## Quaternion rotations
-
-| Name | Description |
-| --- | --- |
-| [`Quat`](api/rotation.md#quat) [`quat`](api/rotation.md#quat) | Quaternion type and single-precision alias |
-| [`from_xyzw`](api/rotation.md#from_xyzw) [`to_xyzw`](api/rotation.md#to_xyzw) [`x/y/z/w`](api/rotation.md#components) | Raw coefficients and accessors |
-| [`operator*`](api/rotation.md#product) [`conjugate`](api/rotation.md#conjugate) | Hamilton product and conjugation |
-| [`RotationError`](api/rotation.md#rotationerror) | Errors in quaternion normalization and axis-angle construction |
-| [`try_normalize`](api/rotation.md#try_normalize) | Return a normalized quaternion or an error |
-| [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) | Construct a unit quaternion from an axis and an angle in radians |
-| [`rotate`](api/rotation.md#rotate) [`to_mat3`](api/rotation.md#to_mat3) [`to_mat4`](api/rotation.md#to_mat4) | Rotate a vector or obtain a rotation matrix |
-| [`transform_point`](api/rotation.md#transform_point) [`transform_direction`](api/rotation.md#transform_direction) | Apply a homogeneous matrix to a point or direction |
-
-## Numerical domains
-
-The functions below include scalar and vector overloads where specified. Each entry lists its accepted types and input domain. `constexpr` permits constant evaluation when the selected path and standard library support it. Run-time handling of exceptional floating-point inputs assumes IEEE arithmetic with traps disabled and no fast-math.
-
-Use the [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) as a formula reference. The tables here list the overloads M3Lib implements. For example, [`clamp`](api/common.md#clamp) takes scalar bounds, and [`mix`](api/common.md#mix) takes a scalar weight. M3Lib's input checks, tie rules and rounding can differ from shader operations. A documented NaN result specifies its category only. Its sign and payload may vary across builds.
-
-### Common functions
-
-| Name | Description |
-| --- | --- |
-| [`mix`](api/common.md#mix) [`lerp`](api/common.md#lerp) | Linear interpolation and extrapolation |
-| [`clamp`](api/common.md#clamp) | Restrict a value to an interval |
-| [`abs`](api/common.md#abs) [`sign`](api/common.md#sign) | Absolute value and sign |
-| [`floor`](api/common.md#floor) [`ceil`](api/common.md#ceil) [`fract`](api/common.md#fract) | Round down, round up or extract a fractional part |
-| [`mod`](api/common.md#mod) | Floating remainder using a floored quotient |
-| [`min`](api/common.md#min) [`max`](api/common.md#max) | Smaller and larger values |
-| [`step`](api/common.md#step) [`smoothstep`](api/common.md#smoothstep) | Threshold and smooth cubic transition |
-
-### Powers and logarithms
-
-| Name | Description |
-| --- | --- |
-| [`pow`](api/transcendental.md#pow) | Raise a base to an exponent |
-| [`exp`](api/transcendental.md#exp) [`exp2`](api/transcendental.md#exp2) | Base-e and base-2 exponentials |
-| [`log`](api/transcendental.md#log) [`log2`](api/transcendental.md#log2) | Natural and binary logarithms |
-| [`sqrt`](api/transcendental.md#sqrt) [`inversesqrt`](api/transcendental.md#inversesqrt) | Square root and reciprocal square root |
-
-### Angles and trigonometry
-
-| Name | Description |
-| --- | --- |
-| [`radians`](api/transcendental.md#radians) [`degrees`](api/transcendental.md#degrees) | Convert between degrees and radians |
-| [`sin`](api/transcendental.md#sin) [`cos`](api/transcendental.md#cos) [`tan`](api/transcendental.md#tan) | Trigonometric functions of radians |
-| [`asin`](api/transcendental.md#asin) [`acos`](api/transcendental.md#acos) [`atan`](api/transcendental.md#atan) [`atan2`](api/transcendental.md#atan2) | Inverse functions and quadrant-aware angle |
-
-### Geometry
-
-| Name | Description |
-| --- | --- |
-| [`dot`](api/geometry.md#dot) [`cross`](api/geometry.md#cross) | Inner product and 3D cross product |
-| [`length`](api/geometry.md#length) [`distance`](api/geometry.md#distance) [`normalize`](api/geometry.md#normalize) | Euclidean length, distance and normalization |
-| [`reflect`](api/geometry.md#reflect) [`refract`](api/geometry.md#refract) | Reflection and refraction at a surface |
-
-## Error handling
+### Error handling
 
 - Test a named `std::expected` result before dereferencing it. Keep it alive while borrowing a pointer or span from its value. Use `error()` only on failure.
 - Invalid indices, typed null pointers, reversed `clamp` bounds and signed-minimum negation or `abs` call `std::abort`. Validate external input before calling.
 - Formatting can throw. The library does not promise a complete build with exceptions disabled.
+
+## Synopsis
+
+```cpp
+import std;
+import m3;
+```
+
+Import `std` explicitly for standard library names, formatting and structured bindings. The following synopses omit some deduced template parameters and diagnostic attributes.
+
+| Category | Declarations | Exporting modules |
+| --- | --- | --- |
+| [Type requirements and alignment](api/types.md) | [Synopsis](api/types.md#synopsis) | `m3` |
+| [Vectors](api/vector.md) | [Synopsis](api/vector.md#synopsis) | `m3.vector` |
+| [Square matrices and inversion](api/matrix.md) | [Synopsis](api/matrix.md#synopsis) | `m3.matrix` `m3.math` |
+| [Division and output parameters](api/division.md) | [Synopsis](api/division.md#synopsis) | `m3.division` `m3.vector` `m3.matrix` |
+| [Common mathematical functions](api/common.md) | [Synopsis](api/common.md#synopsis) | `m3.math` |
+| [Powers, logarithms and trigonometric functions](api/transcendental.md) | [Synopsis](api/transcendental.md#synopsis) | `m3.math` |
+| [Vector geometry](api/geometry.md) | [Synopsis](api/geometry.md#synopsis) | `m3.math` |
+| [Quaternions, rotations and homogeneous transforms](api/rotation.md) | [Synopsis](api/rotation.md#synopsis) | `m3.quaternion` `m3.math` |
+
+Implementation partitions and names in `m3::detail` may change between versions.

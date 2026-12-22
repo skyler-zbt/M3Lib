@@ -65,7 +65,7 @@
 
 - 移除 [Xmake](../xmake.lua) 中自动生成编译数据库的规则。该规则曾导致单独构建库时也会扫描依赖对照库的目标。
 - 将 `Qualifier` 移入 `m3`，概念名称统一采用 `c_` 前缀。公开模块不再整体重新导出 `m3.detail` 和存储基类模块。模板约束拒绝带有 const 或 volatile 限定的元素类型及不支持的矩阵形状。
-- 增加 `try_divide` 和 `try_inverse`。对临时向量或临时矩阵调用 `operator[]` 时，按值返回分量或列。矩阵增加有长度信息的列视图，并支持按列紧凑导出。详见[类型与生命周期](API.zh-CN.md#类型访问与生命周期)。
+- 增加 `try_divide` 和 `try_inverse`。对[临时向量](api/vector.zh-CN.md#分量访问)或[临时矩阵](api/matrix.zh-CN.md#operator-operator)调用 `operator[]` 时，按值返回分量或列。矩阵增加有长度信息的[列视图](api/matrix.zh-CN.md#column_span)，并支持[按列紧凑导出](api/matrix.zh-CN.md#to_column_major_array)。
 
 ### 2026-12-09 · 确定四元数和 Transform 的设计
 

@@ -2,34 +2,67 @@
 
 [API 索引](../API.zh-CN.md) · [English](geometry.md)
 
-由模块 `m3.math` 导出。导入 `m3` 后可在命名空间 `m3` 中使用。下列声明省略了 `[[nodiscard]]`。
+向量几何函数用于计算内积、距离、方向以及光线在界面处的反射与折射。
 
-| 函数 | 用途 |
+## 目录
+
+1. [函数](#函数)
+   1. [点积与叉积](#点积与叉积)
+   2. [长度与方向](#长度与方向)
+   3. [反射与折射](#反射与折射)
+2. [重载与定义域](#重载与定义域)
+3. [概要](#概要)
+4. [示例](#示例)
+5. [参阅](#参阅)
+
+## 函数
+
+由模块 `m3.math` 导出 · 命名空间 `m3`
+
+### 点积与叉积
+
+| 名称 | 说明 |
 | --- | --- |
 | [`dot`](#dot) | 点积 |
 | [`cross`](#cross) | 三维叉积 |
+
+### 长度与方向
+
+| 名称 | 说明 |
+| --- | --- |
 | [`length`](#length) | 欧几里得范数 |
 | [`distance`](#distance) | 两点间的欧几里得距离 |
 | [`normalize`](#normalize) | 方向相同的单位向量 |
+
+### 反射与折射
+
+| 名称 | 说明 |
+| --- | --- |
 | [`reflect`](#reflect) | 表面反射 |
 | [`refract`](#refract) | 折射与全反射判定 |
+
+## 重载与定义域
 
 同一次调用中的向量须具有相同的维数 `L`（`1 ≤ L ≤ 4`）、元素类型 `T` 和限定符 `Q`。`cross` 仅用于三维向量。计算量与 `L` 成正比，存储空间大小在编译期确定。
 
 `c_Arithmetic` 接受无 cv 限定的算术类型，包括 `bool`。需要负分量时，请选用有符号整数或浮点类型。`c_FloatingPoint` 要求浮点分量。以下几何解释假定输入有限且结果可表示。除另有说明外，浮点中间值也须在其类型的表示范围内。
 
-## dot
+## 概要
+
+以下声明省略了 `[[nodiscard]]`。
+
+### dot
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q>
 constexpr T dot(const Vec<L, T, Q>& a, const Vec<L, T, Q>& b) noexcept;
 ```
 
-**返回值**　所有分量的 `a[i] * b[i]` 之和，结果为 `T` 类型的标量。对于 `bool` 分量，结果表示是否至少有一个位置在两个参数中均为 `true`。
+所有分量的 `a[i] * b[i]` 之和，结果为 `T` 类型的标量。对于 `bool` 分量，结果表示是否至少有一个位置在两个参数中均为 `true`。
 
-**整数范围**　有符号整数的最终精确和须能用 `T` 表示。各乘积和部分和可以超出该范围并在后续运算中抵消。整数计算使用无符号中间量，最后将和转回 `T`。
+**注解**　有符号整数的最终精确和须能用 `T` 表示。各乘积和部分和可以超出该范围并在后续运算中抵消。整数计算使用无符号中间量，最后将和转回 `T`。
 
-## cross
+### cross
 
 ```cpp
 template <c_Arithmetic T, Qualifier Q>
@@ -37,30 +70,13 @@ constexpr Vec<3, T, Q> cross(const Vec<3, T, Q>& a,
                              const Vec<3, T, Q>& b) noexcept;
 ```
 
-**返回值**　按右手定则得到的叉积 `a × b`。x 分量为 `a[1] * b[2] - a[2] * b[1]`。将下标按 `0 → 1 → 2 → 0` 循环置换，依次得到 y 和 z 分量。交换实参会反转方向。
+按右手定则得到的叉积 `a × b`。x 分量为 `a[1] * b[2] - a[2] * b[1]`。将下标按 `0 → 1 → 2 → 0` 循环置换，依次得到 y 和 z 分量。交换实参会反转方向。
 
-**精度**　对有符号整数，每个分量的最终精确值须能用 `T` 表示。对浮点数，若两个乘积在 `T` 精度下比较相等，则对应分量为零。乘积在表示范围内时，两个相同向量的叉积为零。向量接近平行时，微小的差值可能舍入为零。
+**注解**　对有符号整数，每个分量的最终精确值须能用 `T` 表示。对浮点数，若两个乘积在 `T` 精度下比较相等，则对应分量为零。乘积在表示范围内时，两个相同向量的叉积为零。向量接近平行时，微小的差值可能舍入为零。
 
-### 示例 · 面的朝向
+[示例 · 面的朝向](#面的朝向)
 
-```cpp
-import std;
-import m3;
-
-int main() {
-  constexpr m3::ivec3 u{2, 0, 0}, v{0, 3, 0};
-  constexpr auto normal = m3::cross(u, v);
-  std::println("{}", normal);
-}
-```
-
-可能的输出
-
-```text
-[0, 0, 6]
-```
-
-## length
+### length
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -68,15 +84,13 @@ constexpr auto length(const Vec<L, T, Q>& v) noexcept
     -> decltype(std::sqrt(dot(v, v)));
 ```
 
-**返回值**　`v` 各分量平方和的平方根。若分量为浮点数，结果类型为 `T`。若分量为整数，结果类型为 `double`。零向量的长度为零。
+`v` 各分量平方和的平方根。若分量为浮点数，结果类型为 `T`。若分量为整数，结果类型为 `double`。零向量的长度为零。
 
-**精度**　整数分量先转换为 `double` 再平方。对有限浮点输入，当平方和为正规数时，`length` 和 [`normalize`](#normalize) 直接使用原始平方和。否则，通常先按最大分量绝对值缩放再计算。
+**注解**　整数分量在平方前转换为 `double`。浮点向量即使分量的平方溢出或下溢，仍可能得到有限的非零长度。最终长度须能用 `T` 表示。
 
-对于二维至四维浮点向量，当某个分量的绝对值达到最大有限值的一半时，`length` 采用 2 的整数次幂缩放，并在恢复尺度前检查溢出，避免分量比值的舍入使原本可表示的长度变为无穷。最终长度仍须在 `T` 的表示范围内。一维浮点向量进入缩放路径时直接返回分量的绝对值。
+常量求值与运行期的舍入可能使 `length`、[`distance`](#distance) 和 [`normalize`](#normalize) 的结果末位不同。
 
-常量求值时，每次平方和加法前都会预判溢出，接近上限时可能提前采用缩放算法。这一选择和运行期的浮点运算融合都可能影响 `length`、[`distance`](#distance) 和 `normalize` 的末位。
-
-## distance
+### distance
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -84,43 +98,24 @@ constexpr auto distance(const Vec<L, T, Q>& a, const Vec<L, T, Q>& b) noexcept
     -> decltype(length(a - b));
 ```
 
-**返回值**　点 `a` 和点 `b` 之间的欧几里得距离，结果类型与 [`length(a)`](#length) 相同。
+点 `a` 和点 `b` 之间的欧几里得距离，结果类型与 [`length(a)`](#length) 相同。
 
-对浮点坐标，计算 `length(a - b)`。对整数坐标，先求每对坐标之差的绝对值，再转换为 `double`，因此相邻大整数之间的单位距离得以保留。对 `bool` 坐标，距离为不同位置个数的平方根。
+**注解**　对浮点坐标，计算 `length(a - b)`。对整数坐标，先求每对坐标之差的绝对值，再转换为 `double`，因此相邻大整数之间的单位距离得以保留。对 `bool` 坐标，距离为不同位置个数的平方根。
 
-## normalize
+### normalize
 
 ```cpp
 template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> normalize(const Vec<L, T, Q>& v) noexcept;
 ```
 
-**返回值**　在舍入误差范围内与 `v` 同向的单位向量。零向量得到零向量。原向量保持不变。
+在舍入误差范围内与 `v` 同向的单位向量。零向量得到零向量。原向量保持不变。
 
 **注解**　对有限非零输入，即使原长度超过 `T` 的表示范围，也可先缩放副本再归一化。保留次正规输入分量需要浮点环境支持渐进下溢。非有限分量在支持范围之外。
 
-### 示例 · 求位移方向
+[示例 · 位移方向](#位移方向)
 
-```cpp
-import std;
-import m3;
-
-int main() {
-  const m3::vec2 a{1.f, 1.f}, b{4.f, 5.f};
-  const auto u = m3::normalize(b - a);
-  std::println("{:.1f} {:.1f}", m3::distance(a, b), m3::length(u));
-  std::println("({:.1f}, {:.1f})", u[0], u[1]);
-}
-```
-
-可能的输出
-
-```text
-5.0 1.0
-(0.6, 0.8)
-```
-
-## reflect
+### reflect
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -128,19 +123,22 @@ constexpr Vec<L, T, Q> reflect(const Vec<L, T, Q>& I,
                                const Vec<L, T, Q>& N) noexcept;
 ```
 
-**参数**　`I` 指向表面，`N` 为表面的单位法线。反转 `N` 不改变反射方向。调用前须将法线归一化。
+| 参数 | 说明 |
+| --- | --- |
+| `I` | 指向表面的入射向量。 |
+| `N` | 表面的单位法线。反转法线不改变反射方向。 |
 
-**返回值**　`I - 2 * dot(N, I) * N`。浮点向量连续两次减去法向投影，避免较大投影翻倍时溢出，代价是多一次舍入。有符号整数的点积和最终分量均须能用 `T` 表示。`bool` 只表示 `false` 和 `true`，因子 `2` 转为 `bool` 会丢失其大小。几何方向宜使用浮点分量。
+**返回值**　反射向量 `I - 2 * dot(N, I) * N`。
 
-## refract
+**注解**　浮点结果与直接计算公式的末位可能不同。有符号整数的点积和最终分量均须能用 `T` 表示。`bool` 无法表示系数 `2`，计算反射方向宜使用浮点分量。
+
+### refract
 
 ```cpp
 template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
                                const Vec<L, T, Q>& N, T eta) noexcept;
 ```
-
-**参数**
 
 | 实参 | 含义 |
 | --- | --- |
@@ -155,9 +153,53 @@ constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
 - 当 `k < 0` 时发生全反射，返回零向量。可调用 [`reflect`](#reflect) 求反射方向。
 - 其余情况下，透射方向为 `eta * (I - d * N) - sqrt(k) * N`。当 `k == 0` 时，该方向与界面相切。
 
-**精度**　常规 `float` 输入采用分量精度计算。折射率比大于 1 且 `k` 接近零，或 `eta ≥ 4` 时，可改用 `double` 判定全反射并计算方向。在回退路径中，若 `(1 - d) * (1 + d) <= 0`，则改用 `k = 1 - ‖eta * (I - d*N)‖²` 保留微小的切向分量。在临界角附近，舍入可能影响 `k` 的符号。函数不会将输入向量自动归一化。
+**注解**　函数不会将输入向量自动归一化。在临界角附近，舍入可能改变 `k` 的符号，从而影响全反射的判定。
 
-### 示例 · 全反射
+[示例 · 全反射](#全反射)
+
+## 示例
+
+### 面的朝向
+
+```cpp
+import std;
+import m3;
+
+int main() {
+  constexpr m3::ivec3 u{2, 0, 0}, v{0, 3, 0};
+  constexpr auto normal = m3::cross(u, v);
+  std::println("{}", normal);
+}
+```
+
+**可能的输出**
+
+```text
+[0, 0, 6]
+```
+
+### 位移方向
+
+```cpp
+import std;
+import m3;
+
+int main() {
+  const m3::vec2 a{1.f, 1.f}, b{4.f, 5.f};
+  const auto u = m3::normalize(b - a);
+  std::println("{:.1f} {:.1f}", m3::distance(a, b), m3::length(u));
+  std::println("({:.1f}, {:.1f})", u[0], u[1]);
+}
+```
+
+**可能的输出**
+
+```text
+5.0 1.0
+(0.6, 0.8)
+```
+
+### 全反射
 
 ```cpp
 import std;
@@ -172,9 +214,13 @@ int main() {
 }
 ```
 
-可能的输出
+**可能的输出**
 
 ```text
 (0.0, 0.0)
 (0.8, 0.6)
 ```
+
+## 参阅
+
+[向量](vector.zh-CN.md) · [四元数与旋转](rotation.zh-CN.md)
