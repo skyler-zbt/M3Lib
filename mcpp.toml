@@ -43,4 +43,4 @@ benchmark = { implies = ["test-support"], sources = ["tests/support/benchmark_pl
 m3lib-test-headers = { path = "tests/reference_headers" }
 
 [toolchain]
-default = "gcc@16.1.0"
+default = "gcc@16.2.0"

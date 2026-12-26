@@ -5,7 +5,8 @@ static_assert(m3::c_DivisionInteger<int>);
 static_assert(m3::c_Arithmetic<float>);
 static_assert(m3::c_ValidVecDimension<3>);
 
-constexpr bool check() {
+constexpr bool check()
+{
   int input[]{1, 3};
   int *ptr = input;
   const m3::ivec2 v{ptr};
@@ -20,4 +21,7 @@ constexpr bool check() {
 
 static_assert(check());
 
-int main() { return !check(); }
+int main()
+{
+  return !check();
+}

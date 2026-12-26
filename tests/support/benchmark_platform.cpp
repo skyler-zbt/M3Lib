@@ -12,43 +12,44 @@
 #include <windows.h>
 
 [[nodiscard]]
-int benchmark_pin_cpu(int preferred) {
+int benchmark_pin_cpu(int preferred)
+{
   DWORD_PTR allowed = 0;
   DWORD_PTR system = 0;
   if (!GetProcessAffinityMask(GetCurrentProcess(), &allowed, &system))
     return -1;
   const int bits = static_cast<int>(sizeof(DWORD_PTR) * 8);
   int selected = -1;
-  if (preferred >= 0 && preferred < bits &&
-      (allowed & (DWORD_PTR{1} << preferred)))
+  if (preferred >= 0 && preferred < bits && (allowed & (DWORD_PTR{1} << preferred)))
     selected = preferred;
   else
     for (int cpu = 0; cpu < bits; ++cpu)
-      if (allowed & (DWORD_PTR{1} << cpu)) {
+      if (allowed & (DWORD_PTR{1} << cpu))
+      {
         selected = cpu;
         break;
       }
-  return selected >= 0 && SetThreadAffinityMask(GetCurrentThread(),
-                                                DWORD_PTR{1} << selected)
-             ? selected
-             : -1;
+  return selected >= 0 && SetThreadAffinityMask(GetCurrentThread(), DWORD_PTR{1} << selected)
+           ? selected
+           : -1;
 }
 #elif defined(M3_BENCH_LINUX)
 #include <sched.h>
 
 [[nodiscard]]
-int benchmark_pin_cpu(int preferred) {
+int benchmark_pin_cpu(int preferred)
+{
   cpu_set_t allowed;
   CPU_ZERO(&allowed);
   if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
     return -1;
   int selected = -1;
-  if (preferred >= 0 && preferred < CPU_SETSIZE &&
-      CPU_ISSET(preferred, &allowed))
+  if (preferred >= 0 && preferred < CPU_SETSIZE && CPU_ISSET(preferred, &allowed))
     selected = preferred;
   else
     for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu)
-      if (CPU_ISSET(cpu, &allowed)) {
+      if (CPU_ISSET(cpu, &allowed))
+      {
         selected = cpu;
         break;
       }
@@ -61,7 +62,8 @@ int benchmark_pin_cpu(int preferred) {
 }
 #else
 [[nodiscard]]
-int benchmark_pin_cpu(int) {
+int benchmark_pin_cpu(int)
+{
   return -1;
 }
 #endif

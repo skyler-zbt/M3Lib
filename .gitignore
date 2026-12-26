@@ -5,6 +5,7 @@
 .xmake/
 build/
 # mcpp
+.mcpp/
 target/
 
 # MacOS Cache

@@ -2,41 +2,44 @@ import std;
 import m3;
 import m3.test.glm;
 
-namespace {
+namespace
+{
 
 using test::Q;
 test::Runner runner;
 
 constexpr auto wide_max = std::numeric_limits<std::int64_t>::max();
 static_assert(m3::mix(wide_max, wide_max, std::int64_t{3}) == wide_max);
-constexpr auto mixed =
-    m3::lerp(m3::Vec<2, short>{2, -2}, m3::Vec<2, short>{5, 1}, short{2});
+constexpr auto mixed = m3::lerp(m3::Vec<2, short>{2, -2}, m3::Vec<2, short>{5, 1}, short{2});
 static_assert(mixed[0] == 8 && mixed[1] == 4);
 static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
 static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
 static_assert(m3::step(0.5f, 0.5f) == 1.f);
 static_assert(m3::smoothstep(0.f, 1.f, 0.5f) == 0.5f);
 static_assert(m3::smoothstep<const float>(0.f, 1.f, 0.25f) == 0.15625f);
-static_assert(m3::smoothstep(0.f, std::numeric_limits<float>::min(), 8.f) ==
-              1.f);
-static_assert(m3::smoothstep(0.f, std::numeric_limits<float>::min(),
-                             m3::vec2{-8.f, 8.f}) == m3::vec2{0.f, 1.f});
-static_assert(m3::smoothstep(-std::numeric_limits<double>::max(),
-                             std::numeric_limits<double>::max(), 0.) == 0.5);
+static_assert(m3::smoothstep(0.f, std::numeric_limits<float>::min(), 8.f) == 1.f);
+static_assert(
+  m3::smoothstep(0.f, std::numeric_limits<float>::min(), m3::vec2{-8.f, 8.f}) ==
+  m3::vec2{0.f, 1.f});
+static_assert(
+  m3::smoothstep(-std::numeric_limits<double>::max(), std::numeric_limits<double>::max(), 0.) ==
+  0.5);
 constexpr m3::vec3 samples{0.f, 2.f, 4.f};
 static_assert(m3::step(2.f, samples) == m3::vec3{0.f, 1.f, 1.f});
 static_assert(m3::smoothstep(1.f, 3.f, samples) == m3::vec3{0.f, 0.5f, 1.f});
 static_assert(m3::clamp(samples, 1.f, 3.f) == m3::vec3{1.f, 2.f, 3.f});
 
 template <int L, typename T, Q Qualifier>
-void floating() {
+void floating()
+{
   using G = test::GVec<L, T>;
-  constexpr T values[] = {T{-3.5}, T{-2},  T{-1.25}, T{-0.0}, T{0},
-                          T{0.25}, T{1.5}, T{2},     T{3.75}};
+  constexpr T values[] = {T{-3.5}, T{-2}, T{-1.25}, T{-0.0}, T{0}, T{0.25}, T{1.5}, T{2}, T{3.75}};
   constexpr T divisors[] = {T{-2}, T{-0.5}, T{0.5}, T{2}};
-  for (int sample = 0; sample < 9; ++sample) {
+  for (int sample = 0; sample < 9; ++sample)
+  {
     G gx{T{0}}, gy{T{0}}, gd{T{1}};
-    for (int i = 0; i < L; ++i) {
+    for (int i = 0; i < L; ++i)
+    {
       gx[i] = values[(sample + i) % 9];
       gy[i] = values[(sample + 2 * i + 3) % 9];
       gd[i] = divisors[(sample + i) % 4];
@@ -49,8 +52,7 @@ void floating() {
     runner.vector(m3::floor(x), glm::floor(gx), "floor vector");
     runner.vector(m3::ceil(x), glm::ceil(gx), "ceil vector");
     runner.vector(m3::fract(x), glm::fract(gx), "fract vector");
-    runner.vector(m3::clamp(x, T{-1}, T{2}), glm::clamp(gx, T{-1}, T{2}),
-                  "clamp vector");
+    runner.vector(m3::clamp(x, T{-1}, T{2}), glm::clamp(gx, T{-1}, T{2}), "clamp vector");
     runner.vector(m3::min(x, y), glm::min(gx, gy), "min vector");
     runner.vector(m3::max(x, y), glm::max(gx, gy), "max vector");
     runner.vector(m3::min(x, T{1}), glm::min(gx, T{1}), "min scalar bound");
@@ -58,38 +60,42 @@ void floating() {
     runner.vector(m3::mod(x, d), glm::mod(gx, gd), "mod vector");
     runner.vector(m3::mod(x, T{2}), glm::mod(gx, T{2}), "mod scalar divisor");
     runner.vector(m3::step(T{0}, x), glm::step(T{0}, gx), "step vector");
-    runner.vector(m3::smoothstep(T{-2}, T{2}, x),
-                  glm::smoothstep(T{-2}, T{2}, gx), "smoothstep vector");
-    for (int i = 0; i < L; ++i) {
+    runner.vector(
+      m3::smoothstep(T{-2}, T{2}, x),
+      glm::smoothstep(T{-2}, T{2}, gx),
+      "smoothstep vector");
+    for (int i = 0; i < L; ++i)
+    {
       runner.check(m3::abs(x[i]), glm::abs(gx[i]), "abs scalar");
       runner.check(m3::sign(x[i]), glm::sign(gx[i]), "sign scalar");
       runner.check(m3::floor(x[i]), glm::floor(gx[i]), "floor scalar");
       runner.check(m3::ceil(x[i]), glm::ceil(gx[i]), "ceil scalar");
       runner.check(m3::fract(x[i]), glm::fract(gx[i]), "fract scalar");
-      runner.check(m3::clamp(x[i], T{-1}, T{2}), glm::clamp(gx[i], T{-1}, T{2}),
-                   "clamp scalar");
+      runner.check(m3::clamp(x[i], T{-1}, T{2}), glm::clamp(gx[i], T{-1}, T{2}), "clamp scalar");
       runner.check(m3::min(x[i], y[i]), glm::min(gx[i], gy[i]), "min scalar");
       runner.check(m3::max(x[i], y[i]), glm::max(gx[i], gy[i]), "max scalar");
       runner.check(m3::mod(x[i], d[i]), glm::mod(gx[i], gd[i]), "mod scalar");
       runner.check(m3::step(T{0}, x[i]), glm::step(T{0}, gx[i]), "step scalar");
-      runner.check(m3::smoothstep(T{-2}, T{2}, x[i]),
-                   glm::smoothstep(T{-2}, T{2}, gx[i]), "smoothstep scalar");
+      runner.check(
+        m3::smoothstep(T{-2}, T{2}, x[i]),
+        glm::smoothstep(T{-2}, T{2}, gx[i]),
+        "smoothstep scalar");
     }
-    for (T factor : {T{-0.5}, T{0}, T{0.25}, T{0.5}, T{1}, T{1.5}}) {
+    for (T factor : {T{-0.5}, T{0}, T{0.25}, T{0.5}, T{1}, T{1.5}})
+    {
       const auto expected = glm::mix(gx, gy, factor);
       runner.vector(m3::mix(x, y, factor), expected, "mix vector");
-      runner.vector(m3::lerp(x, y, factor), expected,
-                    "lerp vector uses GLM mix");
-      for (int i = 0; i < L; ++i) {
-        runner.check(m3::mix(x[i], y[i], factor),
-                     glm::mix(gx[i], gy[i], factor), "mix scalar");
-        runner.check(m3::lerp(x[i], y[i], factor),
-                     glm::mix(gx[i], gy[i], factor), "lerp scalar");
+      runner.vector(m3::lerp(x, y, factor), expected, "lerp vector uses GLM mix");
+      for (int i = 0; i < L; ++i)
+      {
+        runner.check(m3::mix(x[i], y[i], factor), glm::mix(gx[i], gy[i], factor), "mix scalar");
+        runner.check(m3::lerp(x[i], y[i], factor), glm::mix(gx[i], gy[i], factor), "lerp scalar");
       }
     }
   }
   // Equal bounds select the second operand, including its zero sign.
-  for (T y : {T{0}, -T{0}}) {
+  for (T y : {T{0}, -T{0}})
+  {
     const auto x = test::as_m3<Qualifier>(G{-y});
     const auto bound = test::as_m3<Qualifier>(G{y});
     runner.check(m3::abs(-y), -y, "abs signed zero", true);
@@ -102,86 +108,95 @@ void floating() {
     runner.vector(m3::max(x, y), G{y}, "max scalar bound signed tie", true);
     runner.check(m3::clamp(-y, y, T{1}), -y, "clamp retains input zero", true);
     runner.vector(m3::clamp(x, y, T{1}), G{-y}, "clamp vector zero", true);
-    for (T weight : {T{0}, T{1}, std::numeric_limits<T>::max()}) {
-      runner.check(m3::mix(-y, y, weight), -y, "mix equal zero endpoints",
-                   true);
-      runner.vector(m3::lerp(x, bound, weight), G{-y},
-                    "lerp equal zero endpoints", true);
+    for (T weight : {T{0}, T{1}, std::numeric_limits<T>::max()})
+    {
+      runner.check(m3::mix(-y, y, weight), -y, "mix equal zero endpoints", true);
+      runner.vector(m3::lerp(x, bound, weight), G{-y}, "lerp equal zero endpoints", true);
     }
   }
   const T constant_mod = m3::mod(T{1}, static_cast<T>(0.1));
   volatile T runtime_one = T{1}, runtime_tenth = static_cast<T>(0.1);
-  runner.check(constant_mod, glm::mod(T{1}, static_cast<T>(0.1)),
-               "constant input mod GLM");
+  runner.check(constant_mod, glm::mod(T{1}, static_cast<T>(0.1)), "constant input mod GLM");
   runner.check(
-      m3::mod(static_cast<T>(runtime_one), static_cast<T>(runtime_tenth)),
-      glm::mod(T{1}, static_cast<T>(0.1)), "runtime mod GLM");
+    m3::mod(static_cast<T>(runtime_one), static_cast<T>(runtime_tenth)),
+    glm::mod(T{1}, static_cast<T>(0.1)),
+    "runtime mod GLM");
 
   // Widen GLM's own functions, rather than duplicating their formulas.
   if constexpr (std::numeric_limits<long double>::max_exponent >
-                2 * std::numeric_limits<T>::max_exponent) {
+                2 * std::numeric_limits<T>::max_exponent)
+  {
     const T largest = std::numeric_limits<T>::max();
     const T half = largest / T{2};
     const long double wide = largest;
-    for (T input : {-largest, -half, T{0}, half, largest}) {
+    for (T input : {-largest, -half, T{0}, half, largest})
+    {
       const auto x = test::as_m3<Qualifier>(G{input});
       runner.vector(
-          m3::smoothstep(-largest, largest, x),
-          glm::smoothstep(-wide, wide, test::GVec<L, long double>{input}),
-          "wide smoothstep GLM long double");
+        m3::smoothstep(-largest, largest, x),
+        glm::smoothstep(-wide, wide, test::GVec<L, long double>{input}),
+        "wide smoothstep GLM long double");
       runner.check(
-          m3::smoothstep(-largest, largest, input),
-          glm::smoothstep(-wide, wide, static_cast<long double>(input)),
-          "wide smoothstep scalar GLM long double");
+        m3::smoothstep(-largest, largest, input),
+        glm::smoothstep(-wide, wide, static_cast<long double>(input)),
+        "wide smoothstep scalar GLM long double");
     }
-    for (T input : {-largest, largest}) {
-      for (T divisor : {T{-0.25}, T{0.25}}) {
+    for (T input : {-largest, largest})
+    {
+      for (T divisor : {T{-0.25}, T{0.25}})
+      {
         const auto x = test::as_m3<Qualifier>(G{input});
         const auto d = test::as_m3<Qualifier>(G{divisor});
-        const auto expected = glm::mod(test::GVec<L, long double>{input},
-                                       test::GVec<L, long double>{divisor});
-        runner.vector(m3::mod(x, d), expected,
-                      "wide mod vector GLM long double");
-        runner.vector(m3::mod(x, divisor), expected,
-                      "wide mod scalar divisor GLM long double");
-        runner.check(m3::mod(input, divisor),
-                     glm::mod(static_cast<long double>(input),
-                              static_cast<long double>(divisor)),
-                     "wide mod scalar GLM long double");
+        const auto expected =
+          glm::mod(test::GVec<L, long double>{input}, test::GVec<L, long double>{divisor});
+        runner.vector(m3::mod(x, d), expected, "wide mod vector GLM long double");
+        runner.vector(m3::mod(x, divisor), expected, "wide mod scalar divisor GLM long double");
+        runner.check(
+          m3::mod(input, divisor),
+          glm::mod(static_cast<long double>(input), static_cast<long double>(divisor)),
+          "wide mod scalar GLM long double");
       }
     }
     const T divisor = largest * T{0.75};
-    runner.check(m3::mod(-largest, divisor),
-                 glm::mod(-wide, static_cast<long double>(divisor)),
-                 "mod product range GLM long double");
-    const T ulp = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent -
-                                       std::numeric_limits<T>::digits);
+    runner.check(
+      m3::mod(-largest, divisor),
+      glm::mod(-wide, static_cast<long double>(divisor)),
+      "mod product range GLM long double");
+    const T ulp =
+      std::ldexp(T{1}, std::numeric_limits<T>::max_exponent - std::numeric_limits<T>::digits);
     const T edge0 = T{-1.5} * ulp;
     const T edge1 = largest - ulp;
     const T input = edge1 / T{2};
-    runner.check(m3::smoothstep(edge0, edge1, input),
-                 glm::smoothstep(static_cast<long double>(edge0),
-                                 static_cast<long double>(edge1),
-                                 static_cast<long double>(input)),
-                 "smoothstep threshold tie GLM long double");
-    const T constant_wide = m3::smoothstep(-std::numeric_limits<T>::max(),
-                                           std::numeric_limits<T>::max(), T{0});
-    const T constant_remainder =
-        m3::mod(std::numeric_limits<T>::max(), T{0.25});
-    runner.check(constant_wide, glm::smoothstep(-wide, wide, 0.0L),
-                 "constant input wide smoothstep GLM");
-    runner.check(constant_remainder, glm::mod(wide, 0.25L),
-                 "constant input wide mod GLM");
-  } else if constexpr (L == 1 && Qualifier == Q::aligned_none) {
-    std::println("SKIP wide common functions: long double exponent range is "
-                 "insufficient");
+    runner.check(
+      m3::smoothstep(edge0, edge1, input),
+      glm::smoothstep(
+        static_cast<long double>(edge0),
+        static_cast<long double>(edge1),
+        static_cast<long double>(input)),
+      "smoothstep threshold tie GLM long double");
+    const T constant_wide =
+      m3::smoothstep(-std::numeric_limits<T>::max(), std::numeric_limits<T>::max(), T{0});
+    const T constant_remainder = m3::mod(std::numeric_limits<T>::max(), T{0.25});
+    runner.check(
+      constant_wide,
+      glm::smoothstep(-wide, wide, 0.0L),
+      "constant input wide smoothstep GLM");
+    runner.check(constant_remainder, glm::mod(wide, 0.25L), "constant input wide mod GLM");
+  }
+  else if constexpr (L == 1 && Qualifier == Q::aligned_none)
+  {
+    std::println(
+      "SKIP wide common functions: long double exponent range is "
+      "insufficient");
   }
 }
 
 template <int L, typename T, Q Qualifier>
-void integral() {
+void integral()
+{
   test::GVec<L, T> gx{T{0}}, gy{T{0}};
-  for (int i = 0; i < L; ++i) {
+  for (int i = 0; i < L; ++i)
+  {
     gx[i] = static_cast<T>(std::is_signed_v<T> ? i - 2 : i);
     gy[i] = static_cast<T>(i + 3);
   }
@@ -193,23 +208,29 @@ void integral() {
   runner.vector(m3::sign(x), glm::sign(wide_x), "integer sign GLM widened");
   runner.vector(m3::min(x, y), glm::min(gx, gy), "integer min GLM");
   runner.vector(m3::max(x, y), glm::max(gx, gy), "integer max GLM");
-  runner.vector(m3::clamp(x, T{0}, T{2}), glm::clamp(gx, T{0}, T{2}),
-                "integer clamp GLM");
-  runner.vector(m3::mix(x, y, T{0}), glm::mix(wide_x, wide_y, 0.0L),
-                "integer mix extension GLM widened");
-  runner.vector(m3::lerp(x, y, T{1}), glm::mix(wide_x, wide_y, 1.0L),
-                "integer lerp extension GLM widened");
-  for (int i = 0; i < L; ++i) {
+  runner.vector(m3::clamp(x, T{0}, T{2}), glm::clamp(gx, T{0}, T{2}), "integer clamp GLM");
+  runner.vector(
+    m3::mix(x, y, T{0}),
+    glm::mix(wide_x, wide_y, 0.0L),
+    "integer mix extension GLM widened");
+  runner.vector(
+    m3::lerp(x, y, T{1}),
+    glm::mix(wide_x, wide_y, 1.0L),
+    "integer lerp extension GLM widened");
+  for (int i = 0; i < L; ++i)
+  {
     runner.check(m3::abs(x[i]), glm::abs(wide_x[i]), "integer scalar abs GLM");
-    runner.check(m3::sign(x[i]), glm::sign(wide_x[i]),
-                 "integer scalar sign GLM");
-    runner.check(m3::clamp(x[i], T{0}, T{2}), glm::clamp(gx[i], T{0}, T{2}),
-                 "integer scalar clamp GLM");
+    runner.check(m3::sign(x[i]), glm::sign(wide_x[i]), "integer scalar sign GLM");
+    runner.check(
+      m3::clamp(x[i], T{0}, T{2}),
+      glm::clamp(gx[i], T{0}, T{2}),
+      "integer scalar clamp GLM");
   }
 }
 
 template <int L, Q Qualifier>
-void dimension() {
+void dimension()
+{
   floating<L, float, Qualifier>();
   floating<L, double, Qualifier>();
   integral<L, int, Qualifier>();
@@ -217,7 +238,8 @@ void dimension() {
 }
 
 template <Q Qualifier>
-void qualifier() {
+void qualifier()
+{
   dimension<1, Qualifier>();
   dimension<2, Qualifier>();
   dimension<3, Qualifier>();
@@ -225,98 +247,112 @@ void qualifier() {
 }
 
 template <typename T>
-void floating_limits() {
+void floating_limits()
+{
   constexpr T large = std::numeric_limits<T>::max();
   constexpr T small = std::numeric_limits<T>::min();
   constexpr T tiny = std::numeric_limits<T>::denorm_min();
   const T x = T{-5};
-  runner.truth(m3::mod<const T>(x, T{3}) == T{1} && m3::mod(x, T{3}) == T{1} &&
-                   m3::smoothstep<const T>(T{-6}, T{-2}, x) == T{0.15625},
-               "explicit const floating arguments and deduction");
+  runner.truth(
+    m3::mod<const T>(x, T{3}) == T{1} && m3::mod(x, T{3}) == T{1} &&
+      m3::smoothstep<const T>(T{-6}, T{-2}, x) == T{0.15625},
+    "explicit const floating arguments and deduction");
   // The quotient overflows for these powers of two. The exact remainder is 0.
-  runner.truth(m3::mod<const T>(T{8}, small) == T{0} &&
-                   m3::mod(T{-8}, tiny) == T{0},
-               "mod quotient overflow");
+  runner.truth(
+    m3::mod<const T>(T{8}, small) == T{0} && m3::mod(T{-8}, tiny) == T{0},
+    "mod quotient overflow");
   // The quotient rounds down to -2. Forming -2 * divisor would overflow.
   constexpr T divisor = large * T{0.75};
   constexpr T residue = divisor - (large - divisor);
-  runner.truth(m3::mod<const T>(-large, divisor) == residue &&
-                   m3::mod(large, -divisor) == -residue,
-               "mod product overflow and sign correction");
-  constexpr bool has_fmod = requires {
-    typename std::bool_constant<(std::fmod(T{8}, small) == T{0})>;
-  };
+  runner.truth(
+    m3::mod<const T>(-large, divisor) == residue && m3::mod(large, -divisor) == -residue,
+    "mod product overflow and sign correction");
+  constexpr bool has_fmod =
+    requires { typename std::bool_constant<(std::fmod(T{8}, small) == T{0})>; };
   constexpr bool has_floor =
-      requires { typename std::bool_constant<(std::floor(T{-1.5}) == T{-2})>; };
-  constexpr bool has_abs =
-      requires { typename std::bool_constant<(std::abs(T{-1}) == T{1})>; };
+    requires { typename std::bool_constant<(std::floor(T{-1.5}) == T{-2})>; };
+  constexpr bool has_abs = requires { typename std::bool_constant<(std::abs(T{-1}) == T{1})>; };
   // The quotient guard returns before floor. Only the product guard needs it.
   constexpr bool can_reduce = has_fmod && has_abs;
   if constexpr (can_reduce)
     static_assert(m3::mod<const T>(T{8}, small) == T{0});
-  if constexpr (can_reduce && has_floor) {
+  if constexpr (can_reduce && has_floor)
+  {
     static_assert(m3::mod<const T>(-large, divisor) == residue);
-  } else {
+  }
+  else
+  {
     constexpr auto type = std::same_as<T, float>    ? "float"
                           : std::same_as<T, double> ? "double"
                                                     : "long double";
-    std::println("SKIP constexpr mod ({}): {}, fmod={}, floor={}, abs={}", type,
-                 can_reduce ? "1 assertion" : "2 assertions", has_fmod,
-                 has_floor, has_abs);
+    std::println(
+      "SKIP constexpr mod ({}): {}, fmod={}, floor={}, abs={}",
+      type,
+      can_reduce ? "1 assertion" : "2 assertions",
+      has_fmod,
+      has_floor,
+      has_abs);
   }
   const m3::Vec<4, T> input{-large, T{0}, tiny, large};
-  runner.truth(m3::smoothstep(T{0}, tiny, input) ==
-                   m3::Vec<4, T>{T{0}, T{0}, T{1}, T{1}},
-               "narrowest smoothstep interval");
+  runner.truth(
+    m3::smoothstep(T{0}, tiny, input) == m3::Vec<4, T>{T{0}, T{0}, T{1}, T{1}},
+    "narrowest smoothstep interval");
   // At t = 2^-20 the cubic is exactly representable in binary32 and binary64.
-  runner.truth(m3::smoothstep(T{0}, T{1}, T{0x1p-20}) == T{0x1.7ffffp-39},
-               "tiny nonzero smoothstep result");
+  runner.truth(
+    m3::smoothstep(T{0}, T{1}, T{0x1p-20}) == T{0x1.7ffffp-39},
+    "tiny nonzero smoothstep result");
   const m3::Vec<4, T> wide{-large, -large / 2, large / 2, large};
-  runner.truth(m3::smoothstep(-large, large, wide) ==
-                   m3::Vec<4, T>{T{0}, T{0.15625}, T{0.84375}, T{1}},
-               "scaled smoothstep endpoints and quarter points");
+  runner.truth(
+    m3::smoothstep(-large, large, wide) == m3::Vec<4, T>{T{0}, T{0.15625}, T{0.84375}, T{1}},
+    "scaled smoothstep endpoints and quarter points");
 }
 
 template <typename T>
-void interpolation_limits() {
+void interpolation_limits()
+{
   constexpr T tiny = std::numeric_limits<T>::denorm_min();
   constexpr T large = std::numeric_limits<T>::max();
   const m3::Vec<2, T> constants{tiny, large};
-  for (T a : {T{-1}, T{0}, T{0.5}, T{1}, T{2}}) {
-    runner.truth(m3::mix(tiny, tiny, a) == tiny &&
-                     m3::lerp(large, large, a) == large,
-                 "equal scalar endpoints stay constant");
+  for (T a : {T{-1}, T{0}, T{0.5}, T{1}, T{2}})
+  {
+    runner.truth(
+      m3::mix(tiny, tiny, a) == tiny && m3::lerp(large, large, a) == large,
+      "equal scalar endpoints stay constant");
     const auto mixed = m3::mix(constants, constants, a);
     const auto lerped = m3::lerp(constants, constants, a);
-    runner.truth(mixed[0] == tiny && mixed[1] == large && lerped[0] == tiny &&
-                     lerped[1] == large,
-                 "equal vector endpoints stay constant");
+    runner.truth(
+      mixed[0] == tiny && mixed[1] == large && lerped[0] == tiny && lerped[1] == large,
+      "equal vector endpoints stay constant");
   }
-  runner.truth(m3::mix(-large, large, T{0}) == -large &&
-                   m3::lerp(-large, large, T{1}) == large &&
-                   m3::mix(-large, large, T{0.5}) == T{0},
-               "opposite endpoints and midpoint");
+  runner.truth(
+    m3::mix(-large, large, T{0}) == -large && m3::lerp(-large, large, T{1}) == large &&
+      m3::mix(-large, large, T{0.5}) == T{0},
+    "opposite endpoints and midpoint");
 }
 
 } // namespace
 
-int main(int argc, char **argv) {
-  if (argc == 2) {
+int main(int argc, char **argv)
+{
+  if (argc == 2)
+  {
     constexpr auto minimum = std::numeric_limits<int>::lowest();
     const std::string_view mode = argv[1];
-    if (mode == "--scalar-clamp-reversed") {
+    if (mode == "--scalar-clamp-reversed")
+    {
       return test::expect_abort([] { static_cast<void>(m3::clamp(0, 1, -1)); });
     }
-    if (mode == "--vector-clamp-reversed") {
-      return test::expect_abort(
-          [] { static_cast<void>(m3::clamp(m3::ivec2{0, 0}, 1, -1)); });
+    if (mode == "--vector-clamp-reversed")
+    {
+      return test::expect_abort([] { static_cast<void>(m3::clamp(m3::ivec2{0, 0}, 1, -1)); });
     }
-    if (mode == "--scalar-abs-min") {
+    if (mode == "--scalar-abs-min")
+    {
       return test::expect_abort([=] { static_cast<void>(m3::abs(minimum)); });
     }
-    if (mode == "--vector-abs-min") {
-      return test::expect_abort(
-          [=] { static_cast<void>(m3::abs(m3::ivec2{1, minimum})); });
+    if (mode == "--vector-abs-min")
+    {
+      return test::expect_abort([=] { static_cast<void>(m3::abs(m3::ivec2{1, minimum})); });
     }
   }
   if (argc != 1)
@@ -331,11 +367,12 @@ int main(int argc, char **argv) {
   runner.truth(residues[1] == 2.0f, "mod([2^25,5], 3) lane 1");
   const float limit = std::numeric_limits<float>::max();
   const float below = std::nextafter(limit, 0.0f);
-  runner.truth(m3::mod(limit, 11.f) == 9.f && m3::mod(limit, -11.f) == -2.f &&
-                   m3::mod(-limit, 11.f) == 2.f,
-               "mod uses sign-corrected fmod at the product limit");
-  runner.truth(m3::mod(below, 11.f) == 0.f && m3::mod(below, -11.f) == 0.f,
-               "mod rounds the product below the fallback threshold");
+  runner.truth(
+    m3::mod(limit, 11.f) == 9.f && m3::mod(limit, -11.f) == -2.f && m3::mod(-limit, 11.f) == 2.f,
+    "mod uses sign-corrected fmod at the product limit");
+  runner.truth(
+    m3::mod(below, 11.f) == 0.f && m3::mod(below, -11.f) == 0.f,
+    "mod rounds the product below the fallback threshold");
   interpolation_limits<float>();
   interpolation_limits<double>();
   floating_limits<float>();

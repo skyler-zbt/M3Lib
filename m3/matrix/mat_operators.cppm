@@ -7,15 +7,18 @@ import m3.detail;
 import :mat;
 import m3.vector;
 
-namespace m3::detail {
+namespace m3::detail
+{
 
 template <typename Op, int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> mat_hadamard(const Mat<C, R, T, Q> &a,
-                                       const Mat<C, R, T, Q> &b) {
+constexpr Mat<C, R, T, Q> mat_hadamard(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b)
+{
   Mat<C, R, T, Q> result;
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       result(c, r) = Op{}(a(c, r), b(c, r));
     }
   }
@@ -24,10 +27,13 @@ constexpr Mat<C, R, T, Q> mat_hadamard(const Mat<C, R, T, Q> &a,
 
 template <typename Op, int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> mat_scalar_left(T s, const Mat<C, R, T, Q> &a) {
+constexpr Mat<C, R, T, Q> mat_scalar_left(T s, const Mat<C, R, T, Q> &a)
+{
   Mat<C, R, T, Q> result;
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       result(c, r) = Op{}(s, a(c, r));
     }
   }
@@ -36,10 +42,13 @@ constexpr Mat<C, R, T, Q> mat_scalar_left(T s, const Mat<C, R, T, Q> &a) {
 
 template <typename Op, int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> mat_scalar_right(const Mat<C, R, T, Q> &a, T s) {
+constexpr Mat<C, R, T, Q> mat_scalar_right(const Mat<C, R, T, Q> &a, T s)
+{
   Mat<C, R, T, Q> result;
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       result(c, r) = Op{}(a(c, r), s);
     }
   }
@@ -48,12 +57,16 @@ constexpr Mat<C, R, T, Q> mat_scalar_right(const Mat<C, R, T, Q> &a, T s) {
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q, typename DivisorAt>
 [[nodiscard]]
-constexpr std::expected<Mat<C, R, T, Q>, DivideError>
-try_divide_columns(const Mat<C, R, T, Q> &a, DivisorAt divisor_at) noexcept {
+constexpr std::expected<Mat<C, R, T, Q>, DivideError> try_divide_columns(
+  const Mat<C, R, T, Q> &a,
+  DivisorAt divisor_at) noexcept
+{
   Mat<C, R, T, Q> result;
-  for (std::size_t c = 0; c < C; ++c) {
+  for (std::size_t c = 0; c < C; ++c)
+  {
     const auto column = try_divide(a[c], divisor_at(c));
-    if (!column) {
+    if (!column)
+    {
       auto error = column.error();
       error.component += c * R;
       return std::unexpected(error);
@@ -65,10 +78,13 @@ try_divide_columns(const Mat<C, R, T, Q> &a, DivisorAt divisor_at) noexcept {
 
 template <int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> mat_neg(const Mat<C, R, T, Q> &a) {
+constexpr Mat<C, R, T, Q> mat_neg(const Mat<C, R, T, Q> &a)
+{
   Mat<C, R, T, Q> result;
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       result(c, r) = Neg{}(a(c, r));
     }
   }
@@ -77,99 +93,113 @@ constexpr Mat<C, R, T, Q> mat_neg(const Mat<C, R, T, Q> &a) {
 
 } // namespace m3::detail
 
-export namespace m3 {
+export namespace m3
+{
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator+(const Mat<C, R, T, Q> &a,
-                                    const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> operator+(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::mat_hadamard<detail::Add>(a, b);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a,
-                                    const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::mat_hadamard<detail::Sub>(a, b);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q>
-component_multiply(const Mat<C, R, T, Q> &a,
-                   const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> component_multiply(
+  const Mat<C, R, T, Q> &a,
+  const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::mat_hadamard<detail::Mul>(a, b);
 }
 
 template <int C, int R, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> component_divide(const Mat<C, R, T, Q> &a,
-                                           const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> component_divide(
+  const Mat<C, R, T, Q> &a,
+  const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::mat_hadamard<detail::Div>(a, b);
 }
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q>
 [[nodiscard]]
-constexpr std::expected<Mat<C, R, T, Q>, DivideError>
-try_component_divide(const Mat<C, R, T, Q> &a,
-                     const Mat<C, R, T, Q> &b) noexcept {
+constexpr std::expected<Mat<C, R, T, Q>, DivideError> try_component_divide(
+  const Mat<C, R, T, Q> &a,
+  const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::try_divide_columns(
-      a, [&b](std::size_t c) noexcept -> const auto & { return b[c]; });
+    a,
+    [&b](std::size_t c) noexcept -> const auto & { return b[c]; });
 }
 
 template <int C, int R, c_DivisionInteger T, Qualifier Q>
 [[nodiscard]]
-constexpr std::expected<Mat<C, R, T, Q>, DivideError>
-try_divide(const Mat<C, R, T, Q> &a, T divisor) noexcept {
-  return detail::try_divide_columns(
-      a, [divisor](std::size_t) noexcept { return divisor; });
+constexpr std::expected<Mat<C, R, T, Q>, DivideError> try_divide(
+  const Mat<C, R, T, Q> &a,
+  T divisor) noexcept
+{
+  return detail::try_divide_columns(a, [divisor](std::size_t) noexcept { return divisor; });
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a) noexcept {
+constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a) noexcept
+{
   return detail::mat_neg(a);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator*(const Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> operator*(const Mat<C, R, T, Q> &a, T s) noexcept
+{
   return detail::mat_scalar_right<detail::Mul>(a, s);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator*(T s, const Mat<C, R, T, Q> &a) noexcept {
+constexpr Mat<C, R, T, Q> operator*(T s, const Mat<C, R, T, Q> &a) noexcept
+{
   return detail::mat_scalar_left<detail::Mul>(s, a);
 }
 
 template <int C, int R, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator/(const Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> operator/(const Mat<C, R, T, Q> &a, T s) noexcept
+{
   return detail::mat_scalar_right<detail::Div>(a, s);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator+(const Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> operator+(const Mat<C, R, T, Q> &a, T s) noexcept
+{
   return detail::mat_scalar_right<detail::Add>(a, s);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator+(T s, const Mat<C, R, T, Q> &a) noexcept {
+constexpr Mat<C, R, T, Q> operator+(T s, const Mat<C, R, T, Q> &a) noexcept
+{
   return detail::mat_scalar_left<detail::Add>(s, a);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a, T s) noexcept
+{
   return detail::mat_scalar_right<detail::Sub>(a, s);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a,
-                                      const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
     for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
       a(c, r) += b(c, r);
@@ -177,8 +207,8 @@ constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a,
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a,
-                                      const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
     for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
       a(c, r) -= b(c, r);
@@ -186,14 +216,16 @@ constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a,
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator*=(Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> &operator*=(Mat<C, R, T, Q> &a, T s) noexcept
+{
   for (std::size_t c = 0; c < C; ++c)
     a[c] *= s;
   return a;
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, T s) noexcept
+{
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
     for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
       a(c, r) += s;
@@ -201,7 +233,8 @@ constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, T s) noexcept {
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, T s) noexcept
+{
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
     for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
       a(c, r) -= s;
@@ -209,7 +242,8 @@ constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, T s) noexcept {
 }
 
 template <int C, int R, c_FloatingPoint T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator/=(Mat<C, R, T, Q> &a, T s) noexcept {
+constexpr Mat<C, R, T, Q> &operator/=(Mat<C, R, T, Q> &a, T s) noexcept
+{
   for (std::size_t c = 0; c < C; ++c)
     a[c] /= s;
   return a;
@@ -217,8 +251,8 @@ constexpr Mat<C, R, T, Q> &operator/=(Mat<C, R, T, Q> &a, T s) noexcept {
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr bool operator==(const Mat<C, R, T, Q> &a,
-                          const Mat<C, R, T, Q> &b) noexcept {
+constexpr bool operator==(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
     for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
       if (a(c, r) != b(c, r))
@@ -228,25 +262,29 @@ constexpr bool operator==(const Mat<C, R, T, Q> &a,
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr bool operator!=(const Mat<C, R, T, Q> &a,
-                          const Mat<C, R, T, Q> &b) noexcept {
+constexpr bool operator!=(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   return !(a == b);
 }
 
 } // namespace m3
 
-namespace m3::detail {
+namespace m3::detail
+{
 
 template <int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> mat_matmul(const Mat<C, R, T, Q> &a,
-                                     const Mat<C, R, T, Q> &b) {
+constexpr Mat<C, R, T, Q> mat_matmul(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b)
+{
   Mat<C, R, T, Q> result;
 
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       auto sum = arithmetic_operand(T{0});
-      for (std::size_t k = 0; k < static_cast<std::size_t>(C); ++k) {
+      for (std::size_t k = 0; k < static_cast<std::size_t>(C); ++k)
+      {
         // operator()(column, row): row r of a dotted with column c of b.
         sum += arithmetic_operand(a(k, r)) * arithmetic_operand(b(c, k));
       }
@@ -258,13 +296,15 @@ constexpr Mat<C, R, T, Q> mat_matmul(const Mat<C, R, T, Q> &a,
 
 template <int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<R, T, Q> mat_vec_mul(const Mat<C, R, T, Q> &m,
-                                   const Vec<C, T, Q> &v) {
+constexpr Vec<R, T, Q> mat_vec_mul(const Mat<C, R, T, Q> &m, const Vec<C, T, Q> &v)
+{
   static_assert(C == R, "Mat * Vec requires square Mat");
   Vec<R, T, Q> result;
-  for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+  for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+  {
     auto sum = arithmetic_operand(T{0});
-    for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
+    for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+    {
       sum += arithmetic_operand(m(c, r)) * arithmetic_operand(v[c]);
     }
     result[r] = static_cast<T>(sum);
@@ -274,13 +314,15 @@ constexpr Vec<R, T, Q> mat_vec_mul(const Mat<C, R, T, Q> &m,
 
 template <int C, int R, typename T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<C, T, Q> vec_mat_mul(const Vec<R, T, Q> &v,
-                                   const Mat<C, R, T, Q> &m) {
+constexpr Vec<C, T, Q> vec_mat_mul(const Vec<R, T, Q> &v, const Mat<C, R, T, Q> &m)
+{
   static_assert(C == R, "Vec * Mat requires square Mat");
   Vec<C, T, Q> result;
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c) {
+  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
+  {
     auto sum = arithmetic_operand(T{0});
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r) {
+    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
+    {
       sum += arithmetic_operand(v[r]) * arithmetic_operand(m(c, r));
     }
     result[c] = static_cast<T>(sum);
@@ -290,32 +332,33 @@ constexpr Vec<C, T, Q> vec_mat_mul(const Vec<R, T, Q> &v,
 
 } // namespace m3::detail
 
-export namespace m3 {
+export namespace m3
+{
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Mat<C, R, T, Q> operator*(const Mat<C, R, T, Q> &a,
-                                    const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> operator*(const Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   return detail::mat_matmul(a, b);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<R, T, Q> operator*(const Mat<C, R, T, Q> &m,
-                                 const Vec<C, T, Q> &v) noexcept {
+constexpr Vec<R, T, Q> operator*(const Mat<C, R, T, Q> &m, const Vec<C, T, Q> &v) noexcept
+{
   return detail::mat_vec_mul(m, v);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<C, T, Q> operator*(const Vec<R, T, Q> &v,
-                                 const Mat<C, R, T, Q> &m) noexcept {
+constexpr Vec<C, T, Q> operator*(const Vec<R, T, Q> &v, const Mat<C, R, T, Q> &m) noexcept
+{
   return detail::vec_mat_mul(v, m);
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
-constexpr Mat<C, R, T, Q> &operator*=(Mat<C, R, T, Q> &a,
-                                      const Mat<C, R, T, Q> &b) noexcept {
+constexpr Mat<C, R, T, Q> &operator*=(Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
+{
   Mat<C, R, T, Q> tmp = detail::mat_matmul(a, b);
   a = tmp;
   return a;

@@ -23,7 +23,8 @@ export import m3.test.checks;
 
 #ifdef M3_TEST_HAS_GLM
 // Keep GLM's native overloads, including operators found through ADL.
-export namespace glm {
+export namespace glm
+{
 
 using ::glm::abs;
 using ::glm::acos;
@@ -81,19 +82,20 @@ using ::glm::vec4;
 
 } // namespace glm
 
-export namespace test::glm_ref {
+export namespace test::glm_ref
+{
 
 inline constexpr int version_major = GLM_VERSION_MAJOR;
 inline constexpr int version_minor = GLM_VERSION_MINOR;
 inline constexpr int version_patch = GLM_VERSION_PATCH;
 inline constexpr int config_simd = GLM_CONFIG_SIMD;
 inline constexpr int config_aligned_gentypes = GLM_CONFIG_ALIGNED_GENTYPES;
-static_assert(config_simd == 0,
-              "GLM reference tests require the scalar backend");
+static_assert(config_simd == 0, "GLM reference tests require the scalar backend");
 
 } // namespace test::glm_ref
 
-export namespace test {
+export namespace test
+{
 
 using Q = m3::Qualifier;
 template <int L, typename T>
@@ -102,7 +104,8 @@ template <int N, typename T>
 using GMat = glm::mat<N, N, T, glm::defaultp>;
 
 template <typename R = void, int L, typename T, Q Qualifier>
-constexpr auto as_glm(const m3::Vec<L, T, Qualifier> &value) {
+constexpr auto as_glm(const m3::Vec<L, T, Qualifier> &value)
+{
   using Result = std::conditional_t<std::is_void_v<R>, T, R>;
   GVec<L, Result> result{Result{0}};
   for (int i = 0; i < L; ++i)
@@ -111,7 +114,8 @@ constexpr auto as_glm(const m3::Vec<L, T, Qualifier> &value) {
 }
 
 template <typename R = void, int C, int Rows, typename T, Q Qualifier>
-constexpr auto as_glm(const m3::Mat<C, Rows, T, Qualifier> &value) {
+constexpr auto as_glm(const m3::Mat<C, Rows, T, Qualifier> &value)
+{
   using Result = std::conditional_t<std::is_void_v<R>, T, R>;
   glm::mat<C, Rows, Result, glm::defaultp> result{Result{0}};
   for (int c = 0; c < C; ++c)
@@ -120,18 +124,18 @@ constexpr auto as_glm(const m3::Mat<C, Rows, T, Qualifier> &value) {
   return result;
 }
 
-template <Q Qualifier = Q::aligned_none, int L, typename T,
-          glm::qualifier GQualifier>
-constexpr auto as_m3(const glm::vec<L, T, GQualifier> &value) {
+template <Q Qualifier = Q::aligned_none, int L, typename T, glm::qualifier GQualifier>
+constexpr auto as_m3(const glm::vec<L, T, GQualifier> &value)
+{
   m3::Vec<L, T, Qualifier> result;
   for (int i = 0; i < L; ++i)
     result[i] = value[i];
   return result;
 }
 
-template <Q Qualifier = Q::aligned_none, int C, int Rows, typename T,
-          glm::qualifier GQualifier>
-constexpr auto as_m3(const glm::mat<C, Rows, T, GQualifier> &value) {
+template <Q Qualifier = Q::aligned_none, int C, int Rows, typename T, glm::qualifier GQualifier>
+constexpr auto as_m3(const glm::mat<C, Rows, T, GQualifier> &value)
+{
   m3::Mat<C, Rows, T, Qualifier> result;
   for (int c = 0; c < C; ++c)
     for (int r = 0; r < Rows; ++r)
@@ -142,44 +146,61 @@ constexpr auto as_m3(const glm::mat<C, Rows, T, GQualifier> &value) {
 // GLM matrix/matrix division multiplies by an inverse. For M3's named
 // component_divide function, ask GLM to divide corresponding column vectors.
 template <int C, int Rows, typename T, glm::qualifier GQualifier>
-constexpr auto component_divide(const glm::mat<C, Rows, T, GQualifier> &a,
-                                const glm::mat<C, Rows, T, GQualifier> &b) {
+constexpr auto component_divide(
+  const glm::mat<C, Rows, T, GQualifier> &a,
+  const glm::mat<C, Rows, T, GQualifier> &b)
+{
   glm::mat<C, Rows, T, GQualifier> result{T{0}};
   for (int c = 0; c < C; ++c)
     result[c] = a[c] / b[c];
   return result;
 }
 
-struct Runner : ScalarChecks {
-  template <int L, typename Actual, Q Qualifier, typename Expected,
-            glm::qualifier GQualifier>
-  void vector(const m3::Vec<L, Actual, Qualifier> &actual,
-              const glm::vec<L, Expected, GQualifier> &expected,
-              std::string_view name, bool signed_zero = false) {
+struct Runner : ScalarChecks
+{
+  template <int L, typename Actual, Q Qualifier, typename Expected, glm::qualifier GQualifier>
+  void vector(
+    const m3::Vec<L, Actual, Qualifier> &actual,
+    const glm::vec<L, Expected, GQualifier> &expected,
+    std::string_view name,
+    bool signed_zero = false)
+  {
     for (int i = 0; i < L; ++i)
-      check(actual[i], expected[i],
-            std::string{name} + "[" + std::to_string(i) + "]", signed_zero);
+      check(actual[i], expected[i], std::string{name} + "[" + std::to_string(i) + "]", signed_zero);
   }
 
-  template <int C, int Rows, typename Actual, Q Qualifier, typename Expected,
-            glm::qualifier GQualifier>
-  void matrix(const m3::Mat<C, Rows, Actual, Qualifier> &actual,
-              const glm::mat<C, Rows, Expected, GQualifier> &expected,
-              std::string_view name) {
+  template <
+    int C,
+    int Rows,
+    typename Actual,
+    Q Qualifier,
+    typename Expected,
+    glm::qualifier GQualifier>
+  void matrix(
+    const m3::Mat<C, Rows, Actual, Qualifier> &actual,
+    const glm::mat<C, Rows, Expected, GQualifier> &expected,
+    std::string_view name)
+  {
     for (int c = 0; c < C; ++c)
       for (int r = 0; r < Rows; ++r)
-        check(actual(c, r), expected[c][r],
-              std::string{name} + "[" + std::to_string(c) + "][" +
-                  std::to_string(r) + "]");
+        check(
+          actual(c, r),
+          expected[c][r],
+          std::string{name} + "[" + std::to_string(c) + "][" + std::to_string(r) + "]");
   }
 
   template <typename Value, typename Reference>
-  void quotient(const std::expected<Value, m3::DivideError> &actual,
-                const Reference &expected, std::string_view name) {
-    if (!actual) {
+  void quotient(
+    const std::expected<Value, m3::DivideError> &actual,
+    const Reference &expected,
+    std::string_view name)
+  {
+    if (!actual)
+    {
       const auto [reason, component] = actual.error();
       std::string_view reason_name = "unknown";
-      switch (reason) {
+      switch (reason)
+      {
       case m3::DivideReason::zero_divisor:
         reason_name = "zero_divisor";
         break;
@@ -187,8 +208,13 @@ struct Runner : ScalarChecks {
         reason_name = "quotient_out_of_range";
         break;
       }
-      truth(false, std::format("{} unexpectedly failed: reason={} component={}",
-                               name, reason_name, component));
+      truth(
+        false,
+        std::format(
+          "{} unexpectedly failed: reason={} component={}",
+          name,
+          reason_name,
+          component));
       return;
     }
     if constexpr (m3::c_VectorLike<Value>)
@@ -198,10 +224,15 @@ struct Runner : ScalarChecks {
   }
 
   [[nodiscard]]
-  int finish(std::string_view name) const {
+  int finish(std::string_view name) const
+  {
     return ScalarChecks::finish(
-        name, std::format("GLM {}.{}.{}", glm_ref::version_major,
-                          glm_ref::version_minor, glm_ref::version_patch));
+      name,
+      std::format(
+        "GLM {}.{}.{}",
+        glm_ref::version_major,
+        glm_ref::version_minor,
+        glm_ref::version_patch));
   }
 };
 

@@ -2,11 +2,11 @@ export module m3.detail.concepts;
 
 import std;
 
-export namespace m3 {
+export namespace m3
+{
 
 template <typename T>
-concept c_Arithmetic =
-    std::is_arithmetic_v<T> && std::same_as<T, std::remove_cv_t<T>>;
+concept c_Arithmetic = std::is_arithmetic_v<T> && std::same_as<T, std::remove_cv_t<T>>;
 
 template <typename T>
 concept c_FloatingPoint = std::floating_point<T>;
@@ -40,8 +40,7 @@ concept c_MatrixLike = requires {
   typename std::integral_constant<int, M::rows>;
   requires c_ValidMatrixSize<M::columns, M::rows>;
   requires(M::column_type::dimension == M::rows);
-  requires std::same_as<typename M::column_type::value_type,
-                        typename M::value_type>;
+  requires std::same_as<typename M::column_type::value_type, typename M::value_type>;
   typename M::qualifier_type;
   requires std::same_as<decltype(M::columns), const int>;
   requires std::same_as<decltype(M::rows), const int>;
