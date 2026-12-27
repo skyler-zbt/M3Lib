@@ -15,7 +15,7 @@ module;
 #endif
 #include "../third_party/DirectXMath/Inc/DirectXMath.h"
 #elif !defined(MCPP_FEATURE_TEST_SUPPORT)
-#error "DirectXMath is required for this target. Run python tests/clone_directxmath.py."
+#error "DirectXMath is required for this target. Run python tests/scripts/fetch.py directxmath."
 #endif
 
 export module m3.test.directx;

@@ -30,7 +30,7 @@ The design called for independent component results so that a zero divisor in on
 
 ### 2026-12-09 · Separate integer and floating-point division
 
-Floating-point division began using native scalar division for each component. The checked integer operations report the first failing index, in column-major order for matrices. `try_divide_into` writes the output vector only after every quotient succeeds. On failure, the destination stays unchanged even if it is also an input. See the [division API](../../docs/api/division.md) and [output tests](../../tests/test_division_output.cpp).
+Floating-point division began using native scalar division for each component. The checked integer operations report the first failing index, in column-major order for matrices. `try_divide_into` writes the output vector only after every quotient succeeds. On failure, the destination stays unchanged even if it is also an input. See the [division API](../../docs/api/division.md) and [output tests](../../tests/regression/test_division_output.cpp).
 
 ### 2026-12-17 · Check the shapes and calls used by shared helpers
 

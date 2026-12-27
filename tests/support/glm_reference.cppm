@@ -11,7 +11,7 @@ module;
 #include "../third_party/glm/glm/ext/matrix_integer.hpp"
 #include "../third_party/glm/glm/gtc/quaternion.hpp"
 #elif !defined(MCPP_FEATURE_TEST_SUPPORT)
-#error "GLM is required for this target. Run python tests/clone_glm.py."
+#error "GLM is required for this target. Run python tests/scripts/fetch.py glm."
 #endif
 
 export module m3.test.glm;

@@ -2,7 +2,7 @@ import std;
 import m3;
 import m3.test.glm;
 
-#include "support/benchmark_common.hpp"
+#include "benchmark_common.hpp"
 
 int main(int argc, char *argv[])
 {

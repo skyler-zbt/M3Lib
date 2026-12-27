@@ -16,12 +16,12 @@ kind = "lib"
 
 [targets.benchmark_glm]
 kind = "bin"
-main = "tests/benchmark_glm.cpp"
+main = "tests/benchmarks/benchmark_glm.cpp"
 required_features = ["benchmark"]
 
 [targets.benchmark_threeway]
 kind = "bin"
-main = "tests/benchmark_threeway.cpp"
+main = "tests/benchmarks/benchmark_threeway.cpp"
 required_features = ["benchmark"]
 
 [lib]
@@ -31,16 +31,16 @@ path = "m3/m3.cppm"
 sources = ["m3/**/*.cppm"]
 
 [test]
-discover = ["tests/test_*.cpp"]
+discover = ["tests/imports/test_*.cpp", "tests/regression/test_*.cpp"]
 features = ["test-support"]
 
 [features]
 default = []
 test-support = { sources = ["tests/support/*.cppm"] }
-benchmark = { implies = ["test-support"], sources = ["tests/support/benchmark_platform.cpp"] }
+benchmark = { implies = ["test-support"], sources = ["tests/benchmarks/benchmark_platform.cpp"] }
 
 [feature-deps.test-support]
-m3lib-test-headers = { path = "tests/reference_headers" }
+m3lib-test-headers = { path = "tests/support" }
 
 [toolchain]
 default = "gcc@16.2.0"

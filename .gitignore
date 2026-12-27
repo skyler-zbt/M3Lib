@@ -21,5 +21,6 @@ contract_violations.log
 *.gcda
 *.gcno
 
-# Tests Scripts
+# Test dependencies and Python bytecode
 tests/third_party/
+tests/scripts/__pycache__/

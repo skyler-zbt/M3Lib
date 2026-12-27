@@ -87,7 +87,7 @@ cd ../..
 
 ## mcpp
 
-[项目清单](../mcpp.toml)的测试特性配置要求 mcpp 2026.11.16.1 或更高版本。默认选择 `gcc@16.1.0`。
+[项目清单](../mcpp.toml)的测试特性配置要求 mcpp 2026.11.16.1 或更高版本。默认选择 `gcc@16.2.0`。
 
 ```sh
 mcpp build --release --strict

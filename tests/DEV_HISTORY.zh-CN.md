@@ -1,6 +1,6 @@
 # 测试开发历史
 
-[English](DEV_HISTORY.md) · [测试指南（英文）](README.md) · [性能基准（英文）](BENCHMARKS.md) · [项目开发历史](../docs/DEV_HISTORY.zh-CN.md)
+[English](DEV_HISTORY.md) · [测试指南（英文）](README.md) · [性能基准（英文）](benchmarks/README.md) · [项目开发历史](../docs/DEV_HISTORY.zh-CN.md)
 
 各节按开发和测量日期记录，提交日期可能稍晚。一个测试程序可以对不同类型、不同对齐方式和各个分量执行数千次检查。文中的检查数取决于当时的用例和工具链。
 
@@ -16,7 +16,7 @@
 
 ### 2026-10-10 · 移除旧测试并引入 GLM
 
-移除旧测试源文件并停用相应的构建目标。新增[准备脚本](clone_glm.py)，将 GLM 下载到 `tests/third_party/glm`，供测试计算参考值。
+移除旧测试源文件并停用相应的构建目标。新增[准备脚本](scripts/fetch.py)，将 GLM 下载到 `tests/third_party/glm`，供测试计算参考值。
 
 ### 2026-10-31 · 验证矩阵运算与求逆
 
@@ -28,9 +28,9 @@
 
 ### 2026-11-09 · 重建数值对照与回归测试
 
-- 数值测试覆盖算术、矩阵、求逆、几何、常用数学函数、超越函数和带输出参数的除法。GLM 的矩阵 `/` 表示乘以逆矩阵，因此[矩阵测试](test_matrix.cpp)用 GLM 的向量除法逐列计算逐元素除法的参考值。[求逆测试](test_inverse.cpp)将结果与 GLM 对照，并针对输入 `A` 和计算得到的逆矩阵 `X`，检查 `AX` 和 `XA` 相对单位矩阵的残差。参见[矩阵接口历史](../m3/matrix/DEV_HISTORY.zh-CN.md#2026-11-09--区分矩阵运算与逐元素运算)。
-- 恢复在独立进程中运行的异常终止测试。[Xmake](xmake.lua) 起初将这些用例标为预期失败，后来改为[检查终止信号](#2026-12-09--验证-cpu-数学接口修复)。[mcpp 脚本](run_mcpp_guards.ps1)先用无效参数验证程序能否启动、参数能否正确传递，再逐项检查异常终止用例的退出码。
-- 单独运行 [GLM 基准](run_glm_comparison.ps1)，避免并发测试干扰计时。Xmake 提供独立的 Release 目标 `benchmark_glm`。[mcpp](../mcpp.toml) 通过 `benchmark` 功能启用该目标。
+- 数值测试覆盖算术、矩阵、求逆、几何、常用数学函数、超越函数和带输出参数的除法。GLM 的矩阵 `/` 表示乘以逆矩阵，因此[矩阵测试](regression/test_matrix.cpp)用 GLM 的向量除法逐列计算逐元素除法的参考值。[求逆测试](regression/test_inverse.cpp)将结果与 GLM 对照，并针对输入 `A` 和计算得到的逆矩阵 `X`，检查 `AX` 和 `XA` 相对单位矩阵的残差。参见[矩阵接口历史](../m3/matrix/DEV_HISTORY.zh-CN.md#2026-11-09--区分矩阵运算与逐元素运算)。
+- 恢复在独立进程中运行的异常终止测试。[Xmake](xmake.lua) 起初将这些用例标为预期失败，后来改为[检查终止信号](#2026-12-09--验证-cpu-数学接口修复)。[mcpp 脚本](scripts/guards.py)先用无效参数验证程序能否启动、参数能否正确传递，再逐项检查异常终止用例的退出码。
+- 单独运行 [GLM 基准](scripts/benchmark.py)，避免并发测试干扰计时。Xmake 提供独立的 Release 目标 `benchmark_glm`。[mcpp](../mcpp.toml) 通过 `benchmark` 功能启用该目标。
 
 ### 2026-11-09 · 检查 Windows 上的 Clang 兼容性
 
@@ -40,9 +40,9 @@
 
 ### 2026-11-15 · 跨工具链验证构造函数和数值运算
 
-[常用数学函数](test_common_math.cpp)、[几何](test_geometry.cpp)和[求逆](test_inverse.cpp)测试将 7 个局部结果变量从 `constexpr` 改为 `const`。这些声明原先要求对 `<cmath>` 中的函数进行常量求值，所测 Clang 和 MSVC 工具链无法满足要求。库函数保留 `constexpr` 声明，这些数值测试仅验证运行时行为。
+[常用数学函数](regression/test_common_math.cpp)、[几何](regression/test_geometry.cpp)和[求逆](regression/test_inverse.cpp)测试将 7 个局部结果变量从 `constexpr` 改为 `const`。这些声明原先要求对 `<cmath>` 中的函数进行常量求值，所测 Clang 和 MSVC 工具链无法满足要求。库函数保留 `constexpr` 声明，这些数值测试仅验证运行时行为。
 
-[算术测试](test_arithmetic.cpp)新增 84 种构造组合，覆盖 1 至 4 维向量、2 至 4 阶方阵、`int`、`float`、`double` 和全部 4 种对齐方式。各组合通过 `static_assert` 检查字面量 `{0}` 初始化、数组、指向可写元素和只读元素的指针及矩阵的列主序构造，覆盖[向量](../m3/vector/DEV_HISTORY.zh-CN.md#2026-11-15--消除标量与指针构造函数的歧义)和[矩阵](../m3/matrix/DEV_HISTORY.zh-CN.md#2026-11-15--支持在常量求值时从指针构造矩阵)构造函数的修复。
+[算术测试](regression/test_arithmetic.cpp)新增 84 种构造组合，覆盖 1 至 4 维向量、2 至 4 阶方阵、`int`、`float`、`double` 和全部 4 种对齐方式。各组合通过 `static_assert` 检查字面量 `{0}` 初始化、数组、指向可写元素和只读元素的指针及矩阵的列主序构造，覆盖[向量](../m3/vector/DEV_HISTORY.zh-CN.md#2026-11-15--消除标量与指针构造函数的歧义)和[矩阵](../m3/matrix/DEV_HISTORY.zh-CN.md#2026-11-15--支持在常量求值时从指针构造矩阵)构造函数的修复。
 
 在 Windows x64 上使用 Xmake 和项目的 C++26 配置时，下列组合均成功构建库，通过全部 7 个数值测试程序及构造断言。
 
@@ -75,7 +75,7 @@ Windows x64 验证采用 Xmake 3.1.2 和 C++26 配置。每种配置运行 9 个
 
 使用 MSVC STL 时，参考计算跳过了依赖 `long double` 额外范围或精度的用例。GCC 在缺少两套参考库的项目副本中成功构建了静态库。GCC、CLANG64 和 MSVC 的独立应用均通过 `import m3` 完成编译、链接和运行。参见[测试指南](README.md)。
 
-mcpp 2026.11.18.1 搭配 GCC 16.2.0 离线运行时，`dev` 和 `release` 各通过 9 个程序和 378,450 次断言。[异常终止检查脚本](run_mcpp_guards.ps1)在每种配置下另验证了 9 个预期信号和 3 个应返回状态码 2 的无效参数用例。
+mcpp 2026.11.18.1 搭配 GCC 16.2.0 离线运行时，`dev` 和 `release` 各通过 9 个程序和 378,450 次断言。[异常终止检查脚本](scripts/guards.py)在每种配置下另验证了 9 个预期信号和 3 个应返回状态码 2 的无效参数用例。
 
 参考库准备脚本从本地 Git 镜像检出了指定的 GLM `6f14f4792a0cde5d0cf2c910506724d61cb95834` 和 DirectXMath `6ac6a3c51d4d99237656f22486ae5177c14c565d`。脚本还拒绝使用版本不匹配的已有仓库，并保留了其中未跟踪的文件。
 
@@ -109,7 +109,7 @@ mcpp 2026.11.18.1 搭配 GCC 16.2.0 离线运行时，`dev` 和 `release` 各通
 
 ### 2026-12-09 · 验证首版四元数接口
 
-[四元数测试](test_quaternion.cpp)导入公开接口，覆盖 `float`、`double` 和全部 4 种对齐方式。手算用例确定旋转正方向和乘法顺序。GLM 提供绕斜轴旋转的参考值。与 DirectXMath 对照时，反转实参顺序并将行向量约定下的矩阵转置，以匹配 M3 的约定。其余检查包括齐次矩阵各元素、代数运算的常量求值，以及极端有限值和次正规数的归一化。
+[四元数测试](regression/test_quaternion.cpp)导入公开接口，覆盖 `float`、`double` 和全部 4 种对齐方式。手算用例确定旋转正方向和乘法顺序。GLM 提供绕斜轴旋转的参考值。与 DirectXMath 对照时，反转实参顺序并将行向量约定下的矩阵转置，以匹配 M3 的约定。其余检查包括齐次矩阵各元素、代数运算的常量求值，以及极端有限值和次正规数的归一化。
 
 在 Windows x64 上，UCRT64 GCC 16.2.0 的 Debug 和 Release 均通过全部 19 个 Xmake 用例。四元数测试在 CLANG64 Clang Debug 和 MSVC Release 下也通过了验证，每种配置执行 780 次运行时检查。仅依赖 M3 的独立 GCC 和 MSVC 应用通过向量旋转和矩阵乘法分别验证了绕 +Z 轴旋转 90° 的结果，两种方法一致。
 
@@ -117,9 +117,9 @@ mcpp 2026.11.18.1 搭配 GCC 16.2.0 离线运行时，`dev` 和 `release` 各通
 
 ### 2026-12-10 · 补充构造、算术与旋转的回归用例
 
-在 `235bbb2` 和 `3ef65cb` 中，[矩阵测试](test_matrix.cpp)覆盖了对角元素为 65535 的 `uint16_t` 矩阵与标量的右乘和复合乘法赋值。[12 月 17 日补充了左乘](#2026-12-17--跨工具链回归测试与性能测量)。无论在常量求值还是运行时，乘以 65535 后对角元素都应为 1。[构造测试](test_arithmetic.cpp)拒绝长度未知或长度不足的数组，同时验证显式传入指针时仍能逐个复制元素。
+在 `235bbb2` 和 `3ef65cb` 中，[矩阵测试](regression/test_matrix.cpp)覆盖了对角元素为 65535 的 `uint16_t` 矩阵与标量的右乘和复合乘法赋值。[12 月 17 日补充了左乘](#2026-12-17--跨工具链回归测试与性能测量)。无论在常量求值还是运行时，乘以 65535 后对角元素都应为 1。[构造测试](regression/test_arithmetic.cpp)拒绝长度未知或长度不足的数组，同时验证显式传入指针时仍能逐个复制元素。
 
-[四元数测试](test_quaternion.cpp)检查旋转 ±2⁻³⁰ 弧度时的符号和相对大小。绕 (2, 3, −6) 旋转 90° 的结果与手算的三个基向量旋转结果逐一对照。另有用例验证连续更新姿态 128 次并归一化后的朝向。[求逆测试](test_inverse.cpp)覆盖单精度消元时非零乘积下溢的情形。对于该组由 2 的整数次幂构成的输入，成功返回的结果必须与可精确表示的逆矩阵完全一致。
+[四元数测试](regression/test_quaternion.cpp)检查旋转 ±2⁻³⁰ 弧度时的符号和相对大小。绕 (2, 3, −6) 旋转 90° 的结果与手算的三个基向量旋转结果逐一对照。另有用例验证连续更新姿态 128 次并归一化后的朝向。[求逆测试](regression/test_inverse.cpp)覆盖单精度消元时非零乘积下溢的情形。对于该组由 2 的整数次幂构成的输入，成功返回的结果必须与可精确表示的逆矩阵完全一致。
 
 算术、矩阵、求逆及 DirectXMath 对照的随机测试在失败时报告元素类型、维数、对齐方式、种子、样本序号和操作数。在独立测试中刻意修改一个系数后，诊断信息正确指出了出错的输入和坐标。
 
@@ -131,7 +131,7 @@ Windows x64 上的 UCRT64 GCC 16.2 在 Debug 和 Release 下均通过 19 个 Xma
 
 Xmake 为每个可执行目标单独编译参考模块。曾尝试将适配模块放入 3 个供各程序共用的静态库目标，GCC 16.2 编译 `test_reference_checks` 时报错 `import 'std' has CRC mismatch`。如果所选 Xmake 目标缺少必需头文件，适配模块会在扫描阶段提示如何检出参考库。按提示补齐 GLM 后，再次构建即可运行算术测试。
 
-在 Windows x64 上，GCC 16.2 Release、Clang 23.1.5/libc++ Debug 和 MSVC 19.51 Release 均通过了 19 个 Xmake 用例。前两者各执行 379,590 次数值检查，MSVC 执行 378,614 次。[四元数测试](test_quaternion.cpp)在 clang-cl Debug 下也通过了验证。各配置的四元数主测试执行 1,112 次检查，DirectXMath 对照另执行 20 次。GCC 和 MSVC 的 Release 配置以 64 个对象和 1 ms 的校准目标运行了全部 71 个两库基准用例和 44 个三库基准用例。
+在 Windows x64 上，GCC 16.2 Release、Clang 23.1.5/libc++ Debug 和 MSVC 19.51 Release 均通过了 19 个 Xmake 用例。前两者各执行 379,590 次数值检查，MSVC 执行 378,614 次。[四元数测试](regression/test_quaternion.cpp)在 clang-cl Debug 下也通过了验证。各配置的四元数主测试执行 1,112 次检查，DirectXMath 对照另执行 20 次。GCC 和 MSVC 的 Release 配置以 64 个对象和 1 ms 的校准目标运行了全部 71 个两库基准用例和 44 个三库基准用例。
 
 在 GCC 16.2 Release 下，mcpp 2026.11.16.1 和 2026.12.9.1 均找到全部 10 个程序并通过 379,590 次检查。使用 2026.12.9.1 时，异常终止脚本还验证了 3 个无效参数用例均返回 2，9 个信号用例全部通过。另见[模块格式化检查](../docs/DEV_HISTORY.zh-CN.md#2026-12-10--保留模块导入和头文件的顺序)。
 
@@ -164,11 +164,11 @@ MSVC 在测试和基准目标上报告 D9025。生成的命令行先指定 `/std
 
 - 构造测试拒绝布尔元素类型与指针类型不匹配的情况。其他测试检查向量的默认格式、非法格式说明符，以及修改矩阵或借用的列时，另一方能否观察到变化。窄整数矩阵测试覆盖与 65535 的左乘、右乘和复合乘法赋值。
 - [子进程测试](README.md#interpreting-guard-results)新增指定指针类型的空指针用例，并区分 `std::terminate` 和实际捕获的 `SIGABRT`。诊断上下文守卫要求所有者是仍然存活的左值，离开嵌套作用域时恢复原有描述。整数比较器直接输出整数。
-- 求逆和几何用例使用解析值核对常规输入和极端输入。[数学模块历史](../m3/math/DEV_HISTORY.zh-CN.md)说明了选择性残差检查的局限。Clang 和 MSVC 各单独测试了 160 万个由小整数构成的三阶和四阶矩阵。这些矩阵含有重复的行或列，或由两行相加得到另一行、两列相加得到另一列。MSVC 最初将 8 个奇异的 `double` 矩阵判为可逆。对乘积和求和进行误差补偿后，两种工具链均拒绝了样本中的所有奇异矩阵。[回归用例](test_inverse.cpp)还验证了平移量为 `double` 最大有限值且逆矩阵能精确表示时仍能求逆成功。这些样本无法证明一般性的误差界。
+- 求逆和几何用例使用解析值核对常规输入和极端输入。[数学模块历史](../m3/math/DEV_HISTORY.zh-CN.md)说明了选择性残差检查的局限。Clang 和 MSVC 各单独测试了 160 万个由小整数构成的三阶和四阶矩阵。这些矩阵含有重复的行或列，或由两行相加得到另一行、两列相加得到另一列。MSVC 最初将 8 个奇异的 `double` 矩阵判为可逆。对乘积和求和进行误差补偿后，两种工具链均拒绝了样本中的所有奇异矩阵。[回归用例](regression/test_inverse.cpp)还验证了平移量为 `double` 最大有限值且逆矩阵能精确表示时仍能求逆成功。这些样本无法证明一般性的误差界。
 
 #### 吞吐量与精度
 
-基准程序每批通过 `volatile` 函数指针调用一次。检查 GCC 和 Clang 优化后的循环确认，调用保留在计时循环内。[对比脚本](BENCHMARKS.md)以 64 个对象和 1 ms 的校准目标运行了 71 个两库用例（共 213 个样本）和 44 个三库用例（共 264 个样本）。这些短测仅验证测量流程。脚本在写入前拒绝无效参数和已经存在的原始输出路径，并拒绝不完整或不一致的样本集。
+基准程序每批通过 `volatile` 函数指针调用一次。检查 GCC 和 Clang 优化后的循环确认，调用保留在计时循环内。[对比脚本](benchmarks/README.md)以 64 个对象和 1 ms 的校准目标运行了 71 个两库用例（共 213 个样本）和 44 个三库用例（共 264 个样本）。这些短测仅验证测量流程。脚本在写入前拒绝无效参数和已经存在的原始输出路径，并拒绝不完整或不一致的样本集。
 
 **折射。** 在逻辑 CPU 2 上，对比所有单精度折射都以双精度计算的中间实现与按需提高精度的实现。两种实现均使用 `-O2 -ffp-contract=off`。每种编译器交替测量两种实现，各取 12 个样本。每个样本包含 384 批，每批有 4,096 对归一化的单精度向量，MT19937 种子为 11111，入射方向朝向界面。表中为折射率比 1.5 时的耗时中位数，单位为 ns/方向。
 
@@ -185,7 +185,7 @@ MSVC 在测试和基准目标上报告 D9025。生成的命令行先指定 `/std
 
 ### 2026-12-18 · 矩阵求逆分流
 
-[4×4 单精度矩阵的运行时求逆](../m3/math/DEV_HISTORY.zh-CN.md#2026-12-18--区分两种求逆接口的优化目标)为 `inverse` 增加了快速路径。[求逆测试](test_inverse.cpp)在全部 4 种对齐方式下分别验证 `inverse` 和 `try_inverse`。用例覆盖常量求值、投影矩阵与仿射矩阵的底行、小幅平移，以及仅在逆矩阵左乘原矩阵时才能发现的平移错误。
+[4×4 单精度矩阵的运行时求逆](../m3/math/DEV_HISTORY.zh-CN.md#2026-12-18--区分两种求逆接口的优化目标)为 `inverse` 增加了快速路径。[求逆测试](regression/test_inverse.cpp)在全部 4 种对齐方式下分别验证 `inverse` 和 `try_inverse`。用例覆盖常量求值、投影矩阵与仿射矩阵的底行、小幅平移，以及仅在逆矩阵左乘原矩阵时才能发现的平移错误。
 
 在 Windows x64 上，MSVC 19.52 和 GCC 16.2 均通过全部 21 个 Release 用例，各执行 86,121 次求逆检查。Clang 23.1.5 在关闭和开启浮点运算融合时也各通过 86,121 次求逆检查。这些检查不依赖 `long double` 提供额外精度。
 
@@ -221,7 +221,7 @@ MSVC 在测试和基准目标上报告 D9025。生成的命令行先指定 `/std
 
 #### 三库对比
 
-[Release 基准](benchmark_threeway.cpp)在逻辑 CPU 2 上对每种编译器运行 44 个用例，每批 4,096 个对象，每例 12 个样本，校准目标为 7 ms。GLM 1.1.0 和 DirectXMath 322 均使用标量后端。表中为 `mat4/inverse` 对严格对角占优矩阵的耗时，单位为 ns/矩阵。GCC 使用项目 Release 模式的 `-O3`，计时结果无法与前面的 `-O2` 实验直接比较。
+[Release 基准](benchmarks/benchmark_threeway.cpp)在逻辑 CPU 2 上对每种编译器运行 44 个用例，每批 4,096 个对象，每例 12 个样本，校准目标为 7 ms。GLM 1.1.0 和 DirectXMath 322 均使用标量后端。表中为 `mat4/inverse` 对严格对角占优矩阵的耗时，单位为 ns/矩阵。GCC 使用项目 Release 模式的 `-O3`，计时结果无法与前面的 `-O2` 实验直接比较。
 
 | 编译器 | M3 | GLM | DirectXMath |
 | --- | ---: | ---: | ---: |
@@ -230,7 +230,7 @@ MSVC 在测试和基准目标上报告 D9025。生成的命令行先指定 `/std
 
 ### 2026-12-19 · 模块导入与存储布局
 
-四个独立程序分别只导入 [`m3.vector`](test_import_vector.cpp)、[`m3.matrix`](test_import_matrix.cpp)、[`m3.quaternion`](test_import_quaternion.cpp) 或 [`m3.math`](test_import_math.cpp)。[构造与访问测试](test_arithmetic.cpp)增加了布局、借用和 `get<I>` 返回类型检查。[矩阵测试](test_matrix.cpp)用自定义类型验证 `c_MatrixLike` 接受列引用，拒绝按值返回列的类型。
+四个独立程序分别只导入 [`m3.vector`](imports/test_import_vector.cpp)、[`m3.matrix`](imports/test_import_matrix.cpp)、[`m3.quaternion`](imports/test_import_quaternion.cpp) 或 [`m3.math`](imports/test_import_math.cpp)。[构造与访问测试](regression/test_arithmetic.cpp)增加了布局、借用和 `get<I>` 返回类型检查。[矩阵测试](regression/test_matrix.cpp)用自定义类型验证 `c_MatrixLike` 接受列引用，拒绝按值返回列的类型。
 
 在 Windows x64 上，GCC 16.2.0、Clang 23.1.5 和 MSVC 19.52.37032 各自对照 `ec2bce5` 检查了 168 种类型组合。检查覆盖 1 至 4 维向量、2 至 4 阶方阵、四种对齐限定符以及 `bool`、`int`、`unsigned`、`float`、`double`、`long double`。大小、对齐、矩阵列步长、标准布局和平凡复制性质均与各自的基线一致。
 
@@ -242,7 +242,7 @@ Xmake 3.1.3 在这三套工具链的 Debug 和 Release 下均通过 25/25 个用
 
 ### 2026-12-20 · 数值边界与标准库选择
 
-新增检查覆盖显式带 const 的浮点模板实参、`mod` 的两处溢出保护、零符号、极端插值区间、整数端点、接近零的超越函数结果，以及向量范数的常量求值和运行期路径。[求逆测试](test_inverse.cpp)用二次幂构造投影和仿射矩阵，检查余子式下溢与平移抵消。[独立使用方项目](consumer/xmake.lua)只依赖 M3Lib 的公开设置，核对 README 示例输出。
+新增检查覆盖显式带 const 的浮点模板实参、`mod` 的两处溢出保护、零符号、极端插值区间、整数端点、接近零的超越函数结果，以及向量范数的常量求值和运行期路径。[求逆测试](regression/test_inverse.cpp)用二次幂构造投影和仿射矩阵，检查余子式下溢与平移抵消。[独立使用方项目](consumer/xmake.lua)只依赖 M3Lib 的公开设置，核对 README 示例输出。
 
 Windows x64 上，Xmake 3.1.3 的 8 组配置均通过 25/25 个用例和独立使用方测试。GCC 16.2.0 和搭配 libc++ 的 Clang 23.1.8 均通过 Debug 和 Release，搭配 UCRT64 libstdc++ 的 Clang 23.1.8 通过 Release，每组运行 427,180 次检查。MSVC 19.52 通过 Debug（`/MD`）和 Release，clang-cl 22.1.3 通过 Release，使用 MSVC STL 的各组运行 426,192 次检查。没有程序同时直接导入 libc++ 与 libstdc++。每组的 3 个无效参数对照均返回 2。
 
@@ -256,8 +256,16 @@ Clang 和 MSVC 配置因数学函数常量求值能力受限，跳过 `mod` 的 
 
 ### 2026-12-21 · 求逆的舍入边界与双侧验证
 
-[求逆测试](test_inverse.cpp)增加了舍入后降秩、最大有限值与上溢中点、次正规舍入、双侧平移误差和带符号的行列置换。[DirectXMath 对照](test_directxmath.cpp)与[基准](BENCHMARKS.md)分别覆盖普通和受检入口。双库 74 项、三库 45 项的结果及原始 CSV 在三种工具链关闭收缩时均通过检查。
+[求逆测试](regression/test_inverse.cpp)增加了舍入后降秩、最大有限值与上溢中点、次正规舍入、双侧平移误差和带符号的行列置换。[DirectXMath 对照](regression/test_directxmath.cpp)与[基准](benchmarks/README.md)分别覆盖普通和受检入口。双库 74 项、三库 45 项的结果及原始 CSV 在三种工具链关闭收缩时均通过检查。
 
 Windows x64 上，GCC 16.2.0、Clang 23.1.8 搭配 libc++、MSVC 19.52 各跑一组 Debug 和两组 Release，Release 分别关闭和开启浮点收缩。Xmake 3.1.3 的九组配置各通过 25/25 项，GCC 和 Clang 各组执行 431,832 次运行期检查，MSVC 各组执行 430,840 次。MSVC Debug 的 `/Zi` 遇到 C1902，改用 `/Od /MD /Z7` 后通过。另测的 64 个单精度输入在六组 Release 中均得到与常量求值相同的结果位型。
 
 在 3,805 个单精度输入上，GCC 关闭收缩时普通和受检成功数分别由 1,953 和 1,941 增至 3,032。正确舍入会使其中另 160 个可逆输入的逆降秩，两入口均拒绝这批结果。同机四阶单精度普通入口的批量中位耗时在常规模型上从 34.4 增至 39.1 ns，在观察投影组合上从 112.5 降至 51.6 ns，在困难输入上从 196.9 增至 913.3 ns。这些测量取决于输入分布。
+
+### 2026-12-27 · 统一使用 Python 测试脚本并跟踪上游更新
+
+Windows 和 Linux 共用一套 [Python 脚本](scripts/)。[依赖更新脚本](scripts/fetch.py)跟踪两个仓库的默认分支，让新的对比包含上游的修复和优化。[基准脚本](scripts/benchmark.py)记录实际使用的提交。独立导入、数值回归和性能基准的源文件分目录存放，Xmake 和 mcpp 沿用原有程序名。
+
+在 Windows x64 上，GCC 16.2.0 的 Debug 和 Release、Clang 23.1.8 搭配 libc++ 的 Release、MSVC 19.52 的 Release 均通过 14 项 Xmake 常规测试。Clang 和 MSVC 跳过了 26 条常量求值断言，MSVC 另跳过 3 项要求更宽 `long double` 的检查。基准脚本用 GCC 验证了 74 项双库对比，用 Clang 验证了 45 项三库对比，每批 64 个对象，校准目标为 1 ms。
+
+mcpp 搭配 GCC 跑通 14 个程序并构建了两个基准目标。三个无效参数控制用例均返回状态码 2。为避免弹出异常终止对话框，Python 测试模拟了 11 个守卫用例的执行结果。Linux 运行情况待验证。

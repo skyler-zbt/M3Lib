@@ -1,35 +1,44 @@
-# Regression tests
+# Testing M3Lib
 
-Run commands from the M3Lib repository root. See [build options](../docs/BUILD.md) for toolchains, [performance comparisons](BENCHMARKS.md) for timing, and the [test history](DEV_HISTORY.md) for dated validation results.
+Run commands from the repository root. Use Python 3.10 or later and Git.
+The [scripts](scripts/) use the Python standard library on Windows and Linux.
+Substitute `python3` for `python` if needed.
+
+| Directory | Contents |
+| --- | --- |
+| [imports](imports/) | Four programs that import individual M3 modules |
+| [regression](regression/) | Numerical tests, comparator checks and guard cases |
+| [support](support/) | Shared test modules and the mcpp header dependency |
+| [benchmarks](benchmarks/README.md) | Timing programs, shared kernels and report guide |
+| [consumer](consumer/xmake.lua) | Standalone project using only the library |
+| [scripts](scripts/) | Dependency updates, guards, benchmarks and offline script tests |
+
+See the [build guide](../docs/BUILD.md) for toolchain options and the [test history](DEV_HISTORY.md) for dated results.
 
 ## Running the tests
 
 ### Prepare references
 
-Use Python 3.10 or newer and Git. For a full run, prepare both dependencies before building any test modules.
+Run the [fetch script](scripts/fetch.py) before a full test run and whenever you want a new comparison against upstream.
 
 ```sh
-python tests/clone_glm.py
-python tests/clone_directxmath.py
+python tests/scripts/fetch.py
 ```
 
-| Reference | Default checkout | Pinned commit |
+| Library | Update just this library | Checkout |
 | --- | --- | --- |
-| [GLM](clone_glm.py) | `tests/third_party/glm` | `6f14f4792a0cde5d0cf2c910506724d61cb95834` |
-| [DirectXMath](clone_directxmath.py) | `tests/third_party/DirectXMath` | `d9639569f69b0c3557ccfeeccca0c84f251555ab` |
+| [GLM](https://github.com/g-truc/glm) | `python tests/scripts/fetch.py glm` | `tests/third_party/glm` |
+| [DirectXMath](https://github.com/microsoft/DirectXMath) | `python tests/scripts/fetch.py directxmath` | `tests/third_party/DirectXMath` |
 
-The [helper](reference_checkout.py) clones into a new or empty directory. Git must serve the requested revision. An existing checkout is checked locally for the repository root, origin, revision, required headers and changes. A mismatch stops the command and leaves the checkout alone. An older checkout may point to a different revision.
+Each invocation follows the remote's current default branch, including unreleased changes. The script clones into an empty or missing directory and fast-forwards existing clean checkouts. It checks the origin and headers and prints the actual commit IDs. Local edits, untracked files, divergent history and unexpected origins stop the update. A network failure returns a nonzero status. Builds, tests and benchmarks use the local copies without fetching again.
 
-- To test a different revision, pass `--ref` with a full commit, branch or tag. For an existing checkout the name must resolve locally to its current HEAD. To try upstream changes separately use `--ref master --destination build/glm-next` for GLM or `--ref main --destination build/directx-next` for DirectXMath. These separate checkouts do not change the test inputs.
-- For a mirror, specify `--repository` with its URL or absolute local path. To test local work, pass `--allow-dirty` and preserve your patch with the results. The helper reports the actual HEAD. Builds alone do not enforce these checks.
-- The adapters include the headers under the paths above. For a non-Windows DirectXMath installation, provide `sal.h` as described by [DirectXMath](https://github.com/microsoft/DirectXMath#compiler-support). A partial installation can pass initial header detection and fail on a transitive include.
-- Run `python tests/test_reference_checkout.py` for offline controls using temporary local Git repositories.
+For a single library, `--repository` selects a Git mirror or local repository and `--destination` overrides its checkout path. The adapters always read from the paths in the table. On non-Windows systems, provide `sal.h` as described by [DirectXMath](https://github.com/microsoft/DirectXMath#compiler-support).
+
+To test the Python tools offline, run `python -m unittest discover -s tests/scripts -v`. These tests use temporary Git repositories, benign child processes and simulated build commands.
 
 ### Xmake
 
-For MSVC Debug, the debug runtime can display an abort dialog before the guard's signal handler runs. Run the regular programs without arguments. For unattended guards, configure with `xmake f -c -m debug --toolchain=msvc --runtimes=MD` and run `xmake test -v "test_arithmetic/*" "test_common_math/*" "test_division_output/*"`. This retains `/Od` and uses the release runtime for those three programs.
-
-For GCC, first select the Debug configuration for [Windows](../docs/BUILD.md#windows-gcc) or [Linux](../docs/BUILD.md#other-toolchains). Changing only `-m` can reuse another compiler from the Xmake cache. Run the Debug suite, then switch to Release.
+Select a [toolchain](../docs/BUILD.md#xmake) first. Run the full suite in Debug and Release or choose a group.
 
 ```sh
 xmake test -v
@@ -37,23 +46,29 @@ xmake f -m release
 xmake test -v
 ```
 
-The [test configuration](xmake.lua) registers four independent import tests, ten regression programs and eleven isolated guards. To select one suite, run for example `xmake test -v "test_directxmath/*"`. Only the adapters selected by that target are built. In Windows GCC Debug builds, test support modules use `-O1` to avoid duplicate standard-library format symbols. The tested library and test sources retain their Debug settings.
+| Command | Selection |
+| --- | --- |
+| `xmake test -v --group=regular` | Four independent imports and ten regression programs |
+| `xmake test -v --group=guards` | Eleven isolated termination checks |
+| `xmake test -v "test_import_*/*"` | [Vector](imports/test_import_vector.cpp), [matrix](imports/test_import_matrix.cpp), [quaternion](imports/test_import_quaternion.cpp) and [math](imports/test_import_math.cpp), without reference headers |
+| `xmake test -v "test_directxmath/*"` | DirectXMath tests only |
 
-Run `xmake test -v "test_import_*/*"` to check the [vector](test_import_vector.cpp), [matrix](test_import_matrix.cpp), [quaternion](test_import_quaternion.cpp) and [math](test_import_math.cpp) entry points. Each program imports just one module and needs no reference headers.
+**MSVC Debug** can show an abort dialog before a guard handles the signal. Use `--group=regular` with the debug runtime. To run the guards unattended with the release runtime, configure with `xmake f -c -m debug --toolchain=msvc --runtimes=MD` first.
+
+The [Xmake targets](xmake.lua) build only the selected adapters. On Windows, GCC Debug builds use `-O1` for test support modules to avoid duplicate standard-library format symbols. The library and test sources retain their Debug settings.
 
 ### mcpp
 
-In PowerShell 7, run the numerical tests and the [guard script](run_mcpp_guards.ps1) with the same toolchain and profile. These commands use the [manifest](../mcpp.toml) defaults. For a development build, replace `release` with `dev` in both commands.
+Use the same profile, toolchain and native target for the numerical tests and the [guard script](scripts/guards.py). Run the guards after the regular tests pass.
 
-```powershell
+```sh
 mcpp test --profile release --strict
-if ($LASTEXITCODE -ne 0) { throw 'Numerical tests failed' }
-./tests/run_mcpp_guards.ps1 -Profile release
+python tests/scripts/guards.py --profile release
 ```
 
-For [local GCC](../docs/BUILD.md#mcpp), pass the same `path:<GCC root>` value to `mcpp test --toolchain` and to the script’s `-Toolchain` option. For offline use, add `--offline` and `-Offline` respectively.
+Use `dev` in both commands for a development build. Both accept `--offline`, `--target` and `--toolchain`, including `--toolchain "path:<GCC root>"` for [local GCC](../docs/BUILD.md#mcpp). The script also accepts `MCPP_TOOLCHAIN`. Run `python tests/scripts/guards.py --help` for executable, timeout and output options.
 
-To select one default program, use `mcpp test test_geometry --strict` with your usual options. The `test-support` feature builds all three adapter modules even for a single test. A completely absent optional reference is allowed if the selected suite does not need it. After adding a missing checkout, use `mcpp clean` to rebuild previously cached adapters.
+Run `mcpp test --list` to inspect discovery or `mcpp test test_geometry --strict` to select one program. The [manifest](../mcpp.toml) limits discovery to imports and regressions. The `test-support` feature builds all three adapter modules even for a single test. A completely absent optional reference is allowed if the selected suite does not need it. After adding a missing checkout, use `mcpp clean` to rebuild previously cached adapters.
 
 ### Interpreting guard results
 
@@ -77,16 +92,16 @@ In a verbose build, check the include search paths, the source of the `std` modu
 
 | Program | Required reference | Main coverage |
 | --- | --- | --- |
-| [test_reference_checks](test_reference_checks.cpp) | None | Comparator limits, NaNs, infinities, signed zeros, exact integers and nested context |
-| [test_arithmetic](test_arithmetic.cpp) | GLM | Construction, borrowed views, alignment, formatting, arithmetic, structured bindings |
-| [test_common_math](test_common_math.cpp) | GLM | Interpolation, bounds, sign, thresholds and remainder rounding |
-| [test_geometry](test_geometry.cpp) | GLM | Norms, signed spans, cancellation, critical angles and homogeneous projection |
-| [test_transcendental](test_transcendental.cpp) | GLM | Powers, logarithms, trigonometry, unequal arguments, axes, endpoints and angles |
-| [test_matrix](test_matrix.cpp) | GLM | Both vector product orders, matrix products, narrow scalar multiplication, transforms |
-| [test_division_output](test_division_output.cpp) | GLM | Aliasing, floating division, error order and write-back guarantees |
-| [test_inverse](test_inverse.cpp) | GLM | Pivoting, scaling, dependent inputs, residuals, errors and all-NaN fallback |
-| [test_directxmath](test_directxmath.cpp) | DirectXMath | Float vectors of length 2–4, order-4 matrices, inverse and transforms |
-| [test_quaternion](test_quaternion.cpp) | Both | Hand-computed rotations, composition order, matrices, normalization and errors |
+| [test_reference_checks](regression/test_reference_checks.cpp) | None | Comparator limits, NaNs, infinities, signed zeros, exact integers and nested context |
+| [test_arithmetic](regression/test_arithmetic.cpp) | GLM | Construction, borrowed views, alignment, formatting, arithmetic, structured bindings |
+| [test_common_math](regression/test_common_math.cpp) | GLM | Interpolation, bounds, sign, thresholds and remainder rounding |
+| [test_geometry](regression/test_geometry.cpp) | GLM | Norms, signed spans, cancellation, critical angles and homogeneous projection |
+| [test_transcendental](regression/test_transcendental.cpp) | GLM | Powers, logarithms, trigonometry, unequal arguments, axes, endpoints and angles |
+| [test_matrix](regression/test_matrix.cpp) | GLM | Both vector product orders, matrix products, narrow scalar multiplication, transforms |
+| [test_division_output](regression/test_division_output.cpp) | GLM | Aliasing, floating division, error order and write-back guarantees |
+| [test_inverse](regression/test_inverse.cpp) | GLM | Pivoting, scaling, dependent inputs, residuals, errors and all-NaN fallback |
+| [test_directxmath](regression/test_directxmath.cpp) | DirectXMath | Float vectors of length 2–4, order-4 matrices, inverse and transforms |
+| [test_quaternion](regression/test_quaternion.cpp) | Both | Hand-computed rotations, composition order, matrices, normalization and errors |
 
 The numerical suites import `m3`. [GLM](support/glm_reference.cppm) uses `GLM_FORCE_PURE` and [DirectXMath](support/directxmath_reference.cppm) uses `_XM_NO_INTRINSICS_`. Auto-vectorization can still occur. M3 entry `(column, row)` maps to DirectXMath `[row][column]`. Its row-vector transforms require transposing M3's matrix. The adapters copy coefficients individually so padding stays outside comparisons.
 
@@ -94,7 +109,7 @@ The [comparator](support/reference_checks.cppm) checks integer pairs exactly. Th
 
 `SKIP` identifies unavailable reference precision, exponent range or constant evaluation. GLM's scalar `long double` angle comparisons use double precision. The vector half-turn checks use an independent hexadecimal literal rounded to component precision. The rotation suite instantiates float and double. Only compile-time assertions establish constant evaluation.
 
-The geometry suite probes `sqrt`, `abs` and `isfinite` for seven norm assertions per type (`float`, `double`). Common math probes `fmod`, `floor` and `abs` for two remainder assertions per type (also `long double`). Each skip reports the individual probe results. Runtime tests still exercise those ranges. Near zero, separate tests require exact powers of two and check sine and arctangent at ±epsilon against the adjacent representable values.
+The geometry suite probes `sqrt`, `abs` and `isfinite` for ten norm assertions per type (`float`, `double`). Common math probes `fmod`, `floor` and `abs` for two remainder assertions per type (also `long double`). Each skip reports the individual probe results. Runtime tests still exercise those ranges. Near zero, separate tests require exact powers of two and check sine and arctangent at ±epsilon against the adjacent representable values.
 
 ## M3-specific checks
 
@@ -104,4 +119,4 @@ The geometry suite probes `sqrt`, `abs` and `isfinite` for seven norm assertions
 
 ## Benchmarks
 
-For timing commands, parameters, sample validation and report interpretation see the [benchmark guide](BENCHMARKS.md) and [report columns](BENCHMARKS.md#reading-a-report). Benchmarks are separate from the default regression suite.
+For timing commands, parameters, sample validation and report interpretation see the [benchmark guide](benchmarks/README.md) and [report columns](benchmarks/README.md#reading-a-report). Benchmarks are separate from the default regression suite.

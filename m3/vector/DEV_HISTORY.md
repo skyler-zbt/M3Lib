@@ -44,7 +44,7 @@ The [constructors](vec.cppm) explicitly reject arrays of unknown bound because t
 
 ### 2026-12-17 · Reject pointer values as Boolean components
 
-When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vec.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The component constructors also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/test_arithmetic.cpp).
+When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vec.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The component constructors also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
 
 ### 2026-12-19 · Move vector construction and access into Vec
 

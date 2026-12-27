@@ -87,7 +87,7 @@ If Xmake 3.1.3 compiles the same modules for each target or MSVC reports D9025, 
 
 ## mcpp
 
-The [manifest](../mcpp.toml) requires mcpp 2026.11.16.1 or later for test feature selection. The default toolchain is `gcc@16.1.0`.
+The [manifest](../mcpp.toml) requires mcpp 2026.11.16.1 or later for test feature selection. The default toolchain is `gcc@16.2.0`.
 
 ```sh
 mcpp build --release --strict

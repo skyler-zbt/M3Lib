@@ -1,6 +1,6 @@
 # Quaternion Development History
 
-[简体中文](DEV_HISTORY.zh-CN.md) · [Project history](../../docs/DEV_HISTORY.md) · [Quaternion rotations](../../docs/api/rotation.md) · [Rotation tests](../../tests/test_quaternion.cpp)
+[简体中文](DEV_HISTORY.zh-CN.md) · [Project history](../../docs/DEV_HISTORY.md) · [Quaternion rotations](../../docs/api/rotation.md) · [Rotation tests](../../tests/regression/test_quaternion.cpp)
 
 ## Key changes
 
@@ -12,7 +12,7 @@ The [May README](https://github.com/skyler-zbt/M3Lib/blob/cc9b08243c7f9acfdb8125
 
 The [project plan](../../docs/DEV_HISTORY.md#2026-11-21--prioritize-repairs-to-the-cpu-math-api) prioritized repairs to the CPU math API. The quaternion proposal put basic rotations first and deferred interpolation. Rotation conventions, composition order, handling of non-unit inputs and external coefficient order remained open.
 
-The proposed composition test used two rotations whose order affects the result. Under right-handed active rotation, starting with +Y and rotating +90° about X and then +90° about Y gives +X. Reversing the order gives +Z. The [rotation tests](../../tests/test_quaternion.cpp) check both orders, compare quaternion and matrix results, and use four distinct coefficients to catch ordering errors that the identity quaternion would hide.
+The proposed composition test used two rotations whose order affects the result. Under right-handed active rotation, starting with +Y and rotating +90° about X and then +90° about Y gives +X. Reversing the order gives +Z. The [rotation tests](../../tests/regression/test_quaternion.cpp) check both orders, compare quaternion and matrix results, and use four distinct coefficients to catch ordering errors that the identity quaternion would hide.
 
 ### 2026-12-09 · Confirm the quaternion conventions and scope
 

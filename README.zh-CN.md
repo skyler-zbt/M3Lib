@@ -35,7 +35,7 @@ int main() {
 ## 文档
 
 - [API 参考](docs/API.zh-CN.md) · [开发历史](docs/DEV_HISTORY.zh-CN.md)
-- [回归测试](tests/README.md) · [性能基准](tests/BENCHMARKS.md)
+- [回归测试](tests/README.md) · [性能基准](tests/benchmarks/README.md)
 - [GLSL 规范的内置函数章节](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html)列出内置函数的定义。M3Lib 支持的输入范围和错误行为见 API 参考。
 
 ## 许可

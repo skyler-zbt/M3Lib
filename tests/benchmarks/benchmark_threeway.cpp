@@ -3,7 +3,7 @@ import m3;
 import m3.test.glm;
 import m3.test.directx;
 
-#include "support/benchmark_common.hpp"
+#include "benchmark_common.hpp"
 
 namespace
 {

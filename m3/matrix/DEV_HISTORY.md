@@ -10,7 +10,7 @@ The first version of `Mat` provided [column-major storage](../detail/DEV_HISTORY
 
 ### 2026-11-09 · Correct matrix multiplication indexing
 
-The product at `(c, r)` pairs row `r` of the left matrix with column `c` of the right matrix. Because the column index comes first, each term is `a(k, r) * b(c, k)`. The [implementation](mat_operators.cppm) computes `A *= B` into a temporary before writing back to `A`, so `A *= A` also works. The result length of `Vec * Mat` is the matrix's column count. [Tests](../../tests/test_matrix.cpp) cover noncommuting matrices, both matrix–vector product orders and self-multiplication.
+The product at `(c, r)` pairs row `r` of the left matrix with column `c` of the right matrix. Because the column index comes first, each term is `a(k, r) * b(c, k)`. The [implementation](mat_operators.cppm) computes `A *= B` into a temporary before writing back to `A`, so `A *= A` also works. The result length of `Vec * Mat` is the matrix's column count. [Tests](../../tests/regression/test_matrix.cpp) cover noncommuting matrices, both matrix–vector product orders and self-multiplication.
 
 ### 2026-11-09 · Separate linear algebra and component-wise operations
 
@@ -28,7 +28,7 @@ The former matrix `value_ptr()` pointed into the scalar array of the first colum
 
 A Windows x64 comparison used GCC 16.2 with `-O3 -march=x86-64 -mtune=generic -fno-fast-math -ffp-contract=off`. For the default `float` types, the compiler emitted identical instructions for flat and column-vector storage when reading `Mat3` element `(2, 1)`, multiplying `Mat3` or `Mat4` by a vector, and multiplying two `Mat4` matrices. The instructions differed for the product of two `Mat3` matrices. Instruction sequences alone do not establish a performance difference.
 
-Column assignment was another constraint. If subscripting returned a `std::span`, `m[c] = other[c]` would reassign the view without copying the components. The [singular-matrix test](../../tests/test_inverse.cpp) relies on that expression copying a column.
+Column assignment was another constraint. If subscripting returned a `std::span`, `m[c] = other[c]` would reassign the view without copying the components. The [singular-matrix test](../../tests/regression/test_inverse.cpp) relies on that expression copying a column.
 
 ### 2026-12-09 · Provide bounded column views and packed export
 
@@ -36,13 +36,13 @@ The [matrix implementation](mat.cppm) kept vector columns and replaced matrix `v
 
 ### 2026-12-10 · Avoid signed overflow in scalar compound multiplication
 
-On systems with 32-bit `int`, multiplying two `uint16_t` operands can overflow after integer promotion. [Matrix `*=` with a scalar](mat_operators.cppm) now applies the [vector operator](../vector/operators.cppm) to each column, using unsigned intermediates. The [regression test](../../tests/test_matrix.cpp) checks that multiplying a `uint16_t` diagonal of 65,535 by 65,535 gives 1 on the diagonal.
+On systems with 32-bit `int`, multiplying two `uint16_t` operands can overflow after integer promotion. [Matrix `*=` with a scalar](mat_operators.cppm) now applies the [vector operator](../vector/operators.cppm) to each column, using unsigned intermediates. The [regression test](../../tests/regression/test_matrix.cpp) checks that multiplying a `uint16_t` diagonal of 65,535 by 65,535 gives 1 on the diagonal.
 
 Arrays of unknown bound were also excluded from construction. This prevents an array such as `extern bool data[]` from selecting a scalar overload when its length is unavailable.
 
 ### 2026-12-17 · Reject mismatched pointers as Boolean diagonals
 
-A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. `MatrixBase` began rejecting incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remain valid inputs. See the [constructor tests](../../tests/test_arithmetic.cpp).
+A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. `MatrixBase` began rejecting incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remain valid inputs. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
 
 ### 2026-12-19 · Move matrix construction and access into Mat
 
