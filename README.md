@@ -6,6 +6,9 @@ M3Lib (Modern · Module · Math) is a CPU graphics math library for game engines
 
 Use a C++26 compiler and standard library with named modules and `import std;`. The library itself requires no GLM or DirectXMath checkout.
 
+> [!WARNING]
+> **Toolchains using the MSVC compiler (`cl.exe`) are temporarily unavailable.** When an intermediate module imports a dependency without re-exporting it, MSVC can miss a reachable class template partial specialization and select the primary template. On Windows, use [GCC (MSYS2 UCRT64)](docs/BUILD.md#windows-gcc) for now.
+
 Use `import m3;` for all public types and operations. Matrices store columns and act on column vectors. For operations such as [matrix inversion](docs/api/matrix.md#try_inverse), a checked call returns the result or a specific error in `std::expected`.
 
 ## Quick example

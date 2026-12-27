@@ -1,8 +1,11 @@
+import std;
 import m3.matrix;
 
 using M = m3::Mat2<int, m3::Qualifier::aligned_none>;
 static_assert(m3::c_MatrixLike<M> && m3::c_VectorLike<M::column_type>);
 static_assert(m3::c_DivisionInteger<int> && m3::c_ValidMatrixSize<2, 2>);
+static_assert(std::tuple_size_v<M::column_type> == 2);
+static_assert(std::same_as<std::tuple_element_t<1, M::column_type>, int>);
 
 constexpr bool check()
 {
@@ -10,7 +13,10 @@ constexpr bool check()
   const int *ptr = values;
   M matrix{ptr};
   M::column_type &column = matrix[1];
-  column.x() = 5;
+  auto &[x, y] = column;
+  x = 5;
+  if (&x != &column.x() || &y != &column.y())
+    return false;
   const auto product = matrix * M::column_type{1, 1};
   auto result = m3::try_divide(matrix, 0);
   if (result)
@@ -24,5 +30,8 @@ static_assert(check());
 
 int main()
 {
-  return !check();
+  const int values[]{1, 2, 3, 4};
+  const M matrix{values};
+  return !check() || std::format("{}", matrix[1]) != "[3, 4]" ||
+         std::format("{}", matrix) != "cols[[1, 2], [3, 4]]";
 }

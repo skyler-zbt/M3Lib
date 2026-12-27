@@ -49,3 +49,9 @@
 ### 2026-12-19 · 将向量构造和访问移入 Vec
 
 重构前，库中只有 [`Vec`](vec.cppm) 这一个类模板继承 `VectorBase`。移除基类后，原有的构造函数、下标运算符和 `value_ptr()` 由 `Vec` 直接定义。[`VectorStorage`](vector_storage.cppm) 仍负责数组的对齐和零初始化，存储对象改为 `Vec` 的私有成员。
+
+### 2026-12-27 · 向量复用标准范围格式化
+
+[`m3.vector:std_support` 分区](std_support.cppm)集中定义 `std::tuple_size`、`std::tuple_element` 和 `std::formatter` 的特化。它导入原有的 [`m3.vector:vec` 分区](vec.cppm)，`Vec` 和 `m3::get` 的各个重载仍在后者定义。
+
+向量格式化器将 `L` 个分量以只读 `span` 传给 `std::range_formatter`。标准库解析整个向量和各分量的格式说明，遇到无效的运行期格式时抛出 `std::format_error`。数值向量的默认输出保持不变，`char` 分量默认带引号。详见[格式示例](../../docs/api/vector.zh-CN.md#stdformatter)。

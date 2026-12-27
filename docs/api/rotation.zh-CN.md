@@ -12,10 +12,11 @@
    2. [非成员函数](#非成员函数)
    3. [旋转](#旋转)
    4. [齐次变换](#齐次变换)
-3. [旋转约定](#旋转约定)
-4. [概要](#概要)
-5. [示例](#示例)
-6. [参阅](#参阅)
+3. [辅助类](#辅助类)
+4. [旋转约定](#旋转约定)
+5. [概要](#概要)
+6. [示例](#示例)
+7. [参阅](#参阅)
 
 ## 类型
 
@@ -71,6 +72,14 @@
 | --- | --- |
 | [`transform_point`](#transform_point) | 变换点，在齐次分量非零时执行透视除法 |
 | [`transform_direction`](#transform_direction) | 变换方向并忽略平移 |
+
+## 辅助类
+
+导入 `m3.quaternion` 后可用 · 命名空间 `std`
+
+| 名称 | 说明 |
+| --- | --- |
+| [`std::formatter`](#stdformatter) | 格式化四元数的原始系数，默认带 `xyzw` 前缀 |
 
 ## 旋转约定
 
@@ -135,7 +144,7 @@ static constexpr Quat from_xyzw(T x, T y, T z, T w) noexcept;
 constexpr std::array<T, 4> to_xyzw() const noexcept;
 ```
 
-**返回值**　独立的 `std::array<T, 4>`，依次存放 `(x, y, z, w)`。若要对该数组使用结构化绑定，请同时导入 `std` 和 `m3`。只导入 `m3` 时仍可按下标访问数组。
+**返回值**　独立的 `std::array<T, 4>`，依次存放 `(x, y, z, w)`。导入 `m3.quaternion` 或 `m3` 后即可按下标访问数组。若要对该数组使用结构化绑定，请同时导入 `std`。
 
 ### x, y, z, w
 
@@ -303,18 +312,33 @@ constexpr Vec<3, T, Q> transform_direction(const Mat<4, 4, T, Q>& m,
 
 [示例 · 沿 X 轴平移](#沿-x-轴平移)
 
+### std::formatter
+
+若满足 `std::formattable<T, char>`，`std::formatter<Quat<T, Q>, char>` 继承自 `std::range_formatter<T, char>`。格式化时按 [`to_xyzw()`](#to_xyzw) 的顺序输出原始系数，不会归一化四元数。第二个冒号引入各系数的格式说明。
+
+| 格式字符串 | 效果 |
+| --- | --- |
+| `"{}"` | 输出带 `xyzw` 前缀的系数，如单位四元数的 `xyzw[0, 0, 0, 1]`。 |
+| `"{:n}"` | 省略前缀和方括号，得到 `0, 0, 0, 1`。 |
+| `"{::.2f}"` | 每个系数保留两位小数。 |
+
+**错误处理**　无效的格式说明（如 `"{:.2f}"`）无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 `std::format_error`，由调用方处理。
+
+[示例 · 系数顺序](#系数顺序)
+
 ## 示例
 
 ### 系数顺序
 
 ```cpp
 import std;
-import m3;
+import m3.quaternion;
 
 int main() {
   constexpr auto q = m3::quat::from_xyzw(1.f, 2.f, 3.f, 4.f);
   const auto [x, y, z, w] = q.to_xyzw();
   std::println("{} {} {} {}", x, y, z, w);
+  std::println("{::.2f}", q);
 }
 ```
 
@@ -322,6 +346,7 @@ int main() {
 
 ```text
 1 2 3 4
+xyzw[1.00, 2.00, 3.00, 4.00]
 ```
 
 ### 旋转顺序

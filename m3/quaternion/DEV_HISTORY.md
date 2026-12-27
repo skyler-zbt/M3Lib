@@ -29,3 +29,9 @@ The proposed `Transform` design uses a unit quaternion to store orientation for 
 ### 2026-12-18 · Identify the quaternion in the axis-angle function name
 
 The free function `try_from_axis_angle` became [`try_quat_from_axis_angle`](../../docs/api/rotation.md#try_quat_from_axis_angle). Its name makes the quaternion result clear even when the caller uses `auto`. Axis normalization, angle units and error handling stayed the same.
+
+### 2026-12-27 · Format raw quaternion coefficients
+
+The [`m3.quaternion` interface](quaternion.cppm) re-exports two partitions. [`m3.quaternion:quat`](quat.cppm) defines `Quat`, the `quat` alias, multiplication and conjugation. [`m3.quaternion:std_support`](std_support.cppm) imports the type partition and defines the `std::formatter` specialization.
+
+The quaternion formatter passes the array from `to_xyzw()` to `std::range_formatter`. The `xyzw` prefix identifies the coefficient order. Formatting preserves the original coefficients so that non-unit quaternions can be inspected directly.

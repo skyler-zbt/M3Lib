@@ -269,3 +269,21 @@ The [test tools](scripts/) now use Python on Windows and Linux. [Reference updat
 On Windows x64, all 14 regular Xmake tests passed with GCC 16.2.0 (Debug and Release), Clang 23.1.8 with libc++ (Release) and MSVC 19.52 (Release). Clang and MSVC skipped 26 constant-evaluation assertions. MSVC also skipped three checks that require a wider `long double`. The runner verified 74 two-library cases with GCC and 45 three-library cases with Clang. Each run used 64 objects per batch and a 1 ms calibration target.
 
 With GCC, mcpp ran all 14 programs and built both benchmarks. The three invalid-argument controls exited with status 2. The Python tests simulated the eleven guard outcomes to avoid interactive abort dialogs. Linux execution remains unverified.
+
+### 2026-12-27 · Vector formatting
+
+The [arithmetic tests](regression/test_arithmetic.cpp) check default output, bracket removal, hexadecimal components and character quoting. An aligned three-component vector exercises whole-vector alignment and fixed and dynamic precision. Invalid range and component specifications must each reach the caller as `std::format_error` at runtime.
+
+On Windows x64, GCC 16.2.0, Clang 23.1.8 with libc++ and MSVC 19.52 each passed all 14 regular tests and 11 guard tests in Debug and Release. MSVC Debug used `/MD /Z7`. Each run performed 431,838 runtime checks with GCC or Clang and 430,846 with MSVC. Clang and MSVC skipped 26 constant-evaluation assertions. MSVC also skipped three groups requiring a wider `long double`. All three Release builds passed the standalone consumer and reproduced the [vector example](../docs/api/vector.md#example) output.
+
+### 2026-12-27 · Matrix and quaternion formatting
+
+The [matrix tests](regression/test_matrix.cpp) verify column order and dynamic precision on aligned columns. The [quaternion tests](regression/test_quaternion.cpp) cover the identity quaternion and raw non-unit coefficients. Both suites check the default prefix, its removal with `{:n}` and the caller's handling of `std::format_error` for precision specified at the wrong level.
+
+All six Windows x64 configurations above passed 25/25 tests again with the same skips. GCC and Clang each ran 431,846 checks per configuration and MSVC ran 430,854. All three Release builds passed the standalone consumer, formatted each type with its own module and `std`, reproduced both documentation examples and rejected both invalid format literals at compile time.
+
+### 2026-12-27 · Check standard library specializations through individual imports
+
+The [vector](imports/test_import_vector.cpp), [matrix](imports/test_import_matrix.cpp) and [quaternion](imports/test_import_quaternion.cpp) tests now format values using only the corresponding M3Lib module and `std`. The matrix test also checks column tuple traits, binding by reference and formatting a column without importing `m3.vector` directly.
+
+After the split into `:std_support` partitions, GCC 16.2.0 and Clang 23.1.8 with libc++ each passed 14 regular tests and 11 guards in both Debug and Release on Windows x64. Clang skipped the same 26 constant-evaluation assertions. Separate Release checks confirmed that both compilers reject the names `m3::Vec` and `m3::ivec2` with only `m3.matrix` imported and accept them after importing `m3.vector`. Both compilers reproduced the output of all six examples in the vector, matrix and rotation guides. MSVC was excluded from this run.

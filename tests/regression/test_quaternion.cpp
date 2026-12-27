@@ -294,10 +294,34 @@ void qualifier_cases()
   normalization_cases<double, Q>();
 }
 
+void check_formatting()
+{
+  runner.truth(std::format("{}", m3::quat{}) == "xyzw[0, 0, 0, 1]", "identity quaternion format");
+  const auto raw = m3::Quat<double, Qualifier::aligned_high>::from_xyzw(1.25, -2.5, 3., -4.);
+  runner.truth(
+    std::format("{::.2f}", raw) == "xyzw[1.25, -2.50, 3.00, -4.00]",
+    "format raw quaternion coefficients in xyzw order");
+  runner.truth(
+    std::format("{:n}", raw) == "1.25, -2.5, 3, -4",
+    "omit quaternion prefix and brackets");
+
+  bool rejected = false;
+  try
+  {
+    (void)std::vformat("{:.2f}", std::make_format_args(raw));
+  }
+  catch (const std::format_error &)
+  {
+    rejected = true;
+  }
+  runner.truth(rejected, "reject scalar precision applied to the whole quaternion");
+}
+
 } // namespace
 
 int main()
 {
+  check_formatting();
   qualifier_cases<Qualifier::aligned_none>();
   qualifier_cases<Qualifier::aligned_low>();
   qualifier_cases<Qualifier::aligned_medium>();

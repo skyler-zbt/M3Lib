@@ -6,6 +6,9 @@ M3Lib（Modern · Module · Math）面向游戏引擎和实时渲染中的 CPU �
 
 需要支持 C++26、具名模块和 `import std;` 的编译器及标准库。构建库本身无需 GLM 或 DirectXMath。
 
+> [!WARNING]
+> **使用 MSVC 编译器（`cl.exe`）的工具链暂不可用。** 当中间模块导入依赖但未重新导出时，MSVC 可能忽略可达的类模板偏特化，误选主模板。Windows 用户可暂用 [GCC（MSYS2 UCRT64）](docs/BUILD.zh-CN.md#windows-gcc)。
+
 通过 `import m3;` 即可使用全部公开类型和运算。矩阵按列存储，变换作用于列向量。对于[矩阵求逆](docs/api/matrix.zh-CN.md#try_inverse)等可能失败的操作，可以选择受检接口，通过 `std::expected` 取得结果或具体的错误原因。
 
 ## 最小示例

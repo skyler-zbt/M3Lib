@@ -53,6 +53,8 @@ xmake test -v
 | `xmake test -v "test_import_*/*"` | [Vector](imports/test_import_vector.cpp), [matrix](imports/test_import_matrix.cpp), [quaternion](imports/test_import_quaternion.cpp) and [math](imports/test_import_math.cpp), without reference headers |
 | `xmake test -v "test_directxmath/*"` | DirectXMath tests only |
 
+The vector, matrix and quaternion import tests each use `std` and a single M3Lib module to check formatting. The [matrix test](imports/test_import_matrix.cpp) also checks the tuple traits of `M::column_type`, modifies a column through a structured binding and formats it independently. Keep `m3.vector` and `m3` out of that test so a direct import cannot mask a missing specialization.
+
 **MSVC Debug** can show an abort dialog before a guard handles the signal. Use `--group=regular` with the debug runtime. To run the guards unattended with the release runtime, configure with `xmake f -c -m debug --toolchain=msvc --runtimes=MD` first.
 
 The [Xmake targets](xmake.lua) build only the selected adapters. On Windows, GCC Debug builds use `-O1` for test support modules to avoid duplicate standard-library format symbols. The library and test sources retain their Debug settings.
@@ -97,11 +99,11 @@ In a verbose build, check the include search paths, the source of the `std` modu
 | [test_common_math](regression/test_common_math.cpp) | GLM | Interpolation, bounds, sign, thresholds and remainder rounding |
 | [test_geometry](regression/test_geometry.cpp) | GLM | Norms, signed spans, cancellation, critical angles and homogeneous projection |
 | [test_transcendental](regression/test_transcendental.cpp) | GLM | Powers, logarithms, trigonometry, unequal arguments, axes, endpoints and angles |
-| [test_matrix](regression/test_matrix.cpp) | GLM | Both vector product orders, matrix products, narrow scalar multiplication, transforms |
+| [test_matrix](regression/test_matrix.cpp) | GLM | Both vector product orders, matrix products, narrow scalar multiplication, transforms, column formatting |
 | [test_division_output](regression/test_division_output.cpp) | GLM | Aliasing, floating division, error order and write-back guarantees |
 | [test_inverse](regression/test_inverse.cpp) | GLM | Pivoting, scaling, dependent inputs, residuals, errors and all-NaN fallback |
 | [test_directxmath](regression/test_directxmath.cpp) | DirectXMath | Float vectors of length 2–4, order-4 matrices, inverse and transforms |
-| [test_quaternion](regression/test_quaternion.cpp) | Both | Hand-computed rotations, composition order, matrices, normalization and errors |
+| [test_quaternion](regression/test_quaternion.cpp) | Both | Hand-computed rotations, composition order, matrices, normalization, errors and coefficient formatting |
 
 The numerical suites import `m3`. [GLM](support/glm_reference.cppm) uses `GLM_FORCE_PURE` and [DirectXMath](support/directxmath_reference.cppm) uses `_XM_NO_INTRINSICS_`. Auto-vectorization can still occur. M3 entry `(column, row)` maps to DirectXMath `[row][column]`. Its row-vector transforms require transposing M3's matrix. The adapters copy coefficients individually so padding stays outside comparisons.
 

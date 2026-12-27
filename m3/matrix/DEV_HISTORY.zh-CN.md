@@ -47,3 +47,9 @@
 ### 2026-12-19 · 将矩阵构造和访问移入 Mat
 
 [`Mat`](mat.cppm) 接管了 `MatrixBase` 的构造、索引、列视图和紧凑导出功能，原有基类随之移除。`Mat` 直接持有私有的 [`MatrixStorage`](matrix_storage.cppm) 成员，其中的数组仍以 `Vec` 为列类型。对左值矩阵，`m[c]` 仍然返回对应列的引用。
+
+### 2026-12-27 · 按列格式化矩阵
+
+[`m3.matrix:std_support` 分区](std_support.cppm)导入 [`m3.matrix:mat`](mat.cppm)，并通过普通导入复用 `m3.vector` 的[向量格式化器](../vector/std_support.cppm)。`m3.matrix` 不重新导出 `m3.vector`。[矩阵示例](../../docs/api/matrix.zh-CN.md#按列导出矩阵)演示了如何只导入 `std` 和 `m3.matrix` 就能对列向量使用结构化绑定和格式化。
+
+矩阵格式化器将列向量组成的只读 `span` 传给 `std::range_formatter`。默认输出用 `cols` 前缀标明列顺序，如 `cols[[1, 2], [3, 4]]`。列间的对齐填充不会出现在输出中。

@@ -49,12 +49,12 @@
 
 ## 辅助类
 
-由模块 `m3.vector` 导出 · 命名空间 `std`
+导入 `m3.vector` 后可用 · 命名空间 `std`
 
 | 名称 | 说明 |
 | --- | --- |
 | [`std::tuple_size`](#stdtuple_size-stdtuple_element) [`std::tuple_element`](#stdtuple_size-stdtuple_element) | 支持向量的结构化绑定 |
-| [`std::formatter`](#stdformatter) | 按分量顺序格式化向量 |
+| [`std::formatter`](#stdformatter) | 用标准范围格式说明设置整个向量及其分量的输出格式 |
 
 ## 概要
 
@@ -200,11 +200,21 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 
 ### std::tuple_size, std::tuple_element
 
-`std::tuple_size_v<V>` 为 `L`，`std::tuple_element_t<I, V>` 为 `T`。使用结构化绑定时同时导入 `std` 和 `m3`，尤其是拆解返回的 `std::array` 时。
+`std::tuple_size_v<V>` 为 `L`，`std::tuple_element_t<I, V>` 为 `T`。结构化绑定通过 [`m3::get`](#get) 访问各分量，也适用于[矩阵的列向量](matrix.zh-CN.md#按列导出矩阵)。
 
 ### std::formatter
 
-若满足 `std::formattable<T, char>`，`std::formatter<V, char>` 使用标量默认格式，以方括号包围列表，分量间以逗号和空格分隔。非空格式说明在格式检查时被拒绝，或在运行期解析时抛出 `std::format_error`。
+若满足 `std::formattable<T, char>`，`std::formatter<V, char>` 继承自 `std::range_formatter<T, char>`。第一个冒号引入整个向量的格式说明，第二个冒号引入各分量的格式说明。
+
+| 格式字符串 | 效果 |
+| --- | --- |
+| `"{}"` | 按顺序列出分量，如 `[1, 2, 3]`。`char` 分量默认使用带引号的调试格式，如 `['a', 'b']`。 |
+| `"{:>20}"` | 将整个向量右对齐，最小字段宽度为 20。 |
+| `"{:n}"` | 省略外层方括号。 |
+| `"{::.2f}"` | 每个浮点分量保留两位小数。 |
+| `"{::x}"` | 每个整数分量以小写十六进制输出。 |
+
+**错误处理**　无效的格式说明（如对 `ivec3` 使用 `"{:x}"`）无法通过编译期格式检查。运行期解析时，标准库会为此抛出 `std::format_error`，由调用方处理。
 
 [示例](#示例)
 
@@ -212,11 +222,13 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 
 ```cpp
 import std;
-import m3;
+import m3.vector;
 
 int main() {
   const m3::ivec3 position{7, 8, 9};
+  const m3::vec3 velocity{1.f, 1.25f, 2.5f};
   std::println("position = {}", position);
+  std::println("velocity = {::.2f}", velocity);
 }
 ```
 
@@ -224,6 +236,7 @@ int main() {
 
 ```text
 position = [7, 8, 9]
+velocity = [1.00, 1.25, 2.50]
 ```
 
 ## 参阅

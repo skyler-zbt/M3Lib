@@ -11,10 +11,11 @@
    1. [成员函数](#成员函数)
    2. [非成员函数](#非成员函数)
    3. [矩阵求逆](#矩阵求逆)
-3. [浮点环境](#浮点环境)
-4. [概要](#概要)
-5. [示例](#示例)
-6. [参阅](#参阅)
+3. [辅助类](#辅助类)
+4. [浮点环境](#浮点环境)
+5. [概要](#概要)
+6. [示例](#示例)
+7. [参阅](#参阅)
 
 ## 类型
 
@@ -66,6 +67,14 @@
 
 两个函数都接受二至四阶方阵，元素类型为 `float`、`double` 或 `long double`。两者都保留原矩阵。
 
+## 辅助类
+
+导入 `m3.matrix` 后可用 · 命名空间 `std`
+
+| 名称 | 说明 |
+| --- | --- |
+| [`std::formatter`](#stdformatter) | 按列格式化矩阵，默认带 `cols` 前缀 |
+
 ## 浮点环境
 
 `inverse` 和 `try_inverse` 均要求最近偶数舍入、渐进下溢和保留 NaN 与无穷语义。避免允许任意重排运算的优化。函数不切换线程的浮点模式。将次正规输入或结果视为零（DAZ、FTZ）可能改变数值、成败和错误分类。
@@ -74,7 +83,7 @@
 
 `M` 表示 `Mat<C, R, T, Q>`。
 
-单独导入 `m3.matrix` 时，若要直接写出 `m3::Vec`，还需导入 `m3.vector`。
+只需 `import std;` 和 `import m3.matrix;` 即可格式化矩阵及其列向量，也可对列向量使用结构化绑定。列类型可写作 `M::column_type`。若要直接使用 `m3::Vec` 或 `m3::vec2` 等名称，还需导入 `m3.vector`。
 
 ### Mat
 
@@ -284,29 +293,48 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 
 [示例 · 用逆矩阵变换坐标](#用逆矩阵变换坐标)
 
+### std::formatter
+
+若满足 `std::formattable<Vec<R, T, Q>, char>`，`std::formatter<M, char>` 继承自 `std::range_formatter<Vec<R, T, Q>, char>`。每个内层列表表示一个[列向量](vector.zh-CN.md#stdformatter) `m[c]`，按列下标递增的顺序输出。三个冒号依次引入整个矩阵、每一列和每个标量的格式说明。
+
+| 格式字符串 | 效果 |
+| --- | --- |
+| `"{}"` | 按列输出，带 `cols` 前缀，如 `cols[[1, 2], [3, 4]]`。 |
+| `"{:n}"` | 省略前缀和外层方括号，得到 `[1, 2], [3, 4]`。 |
+| `"{:::.2f}"` | 每个浮点元素保留两位小数。 |
+
+**错误处理**　`"{::.2f}"` 将精度指定给列向量，无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 `std::format_error`，由调用方处理。
+
+[示例 · 按列导出矩阵](#按列导出矩阵)
+
 ## 示例
 
 ### 按列导出矩阵
 
-`packed[2]` 保存的是导出时第二列的第一个元素。后续修改矩阵不会改变这份副本。
+`packed[2]` 保存的是导出时第二列的第一个元素。给结构化绑定中的 `x` 赋值会修改该列，导出的副本保持不变。
 
 ```cpp
 import std;
-import m3;
+import m3.matrix;
 
 int main() {
-  const int data[]{1, 2, 3, 4};
-  m3::Mat2<int> m{data};
+  const float data[]{1.f, 2.f, 3.f, 4.f};
+  m3::Mat2<float> m{data};
   const auto packed = m.to_column_major_array();
-  m(1, 0) = 8;
-  std::println("{} {}", packed[2], m(1, 0));
+  auto& [x, y] = m[1];
+  x = 2.f * y;
+  std::println("packed = {}", packed);
+  std::println("column = {}", m[1]);
+  std::println("m = {:::.2f}", m);
 }
 ```
 
 **可能的输出**
 
 ```text
-3 8
+packed = [1, 2, 3, 4]
+column = [8, 4]
+m = cols[[1.00, 2.00], [8.00, 4.00]]
 ```
 
 ### 用逆矩阵变换坐标

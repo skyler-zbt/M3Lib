@@ -29,3 +29,9 @@
 ### 2026-12-18 · 在轴角构造函数名中标明四元数
 
 自由函数 `try_from_axis_angle` 更名为 [`try_quat_from_axis_angle`](../../docs/api/rotation.zh-CN.md#try_quat_from_axis_angle)。新名称让调用者在使用 `auto` 接收结果时也能看出构造的是四元数。转轴归一化、角度单位和错误处理方式保持不变。
+
+### 2026-12-27 · 格式化四元数的原始系数
+
+[`m3.quaternion` 主接口](quaternion.cppm)重新导出两个分区。[`m3.quaternion:quat`](quat.cppm) 定义 `Quat`、别名 `quat`、乘法和共轭运算。[`m3.quaternion:std_support`](std_support.cppm) 导入类型分区并定义 `std::formatter` 特化。
+
+四元数格式化器将 `to_xyzw()` 返回的数组传给 `std::range_formatter`，默认用 `xyzw` 前缀标明系数顺序。格式化时保留原始系数，便于直接检查非单位四元数。

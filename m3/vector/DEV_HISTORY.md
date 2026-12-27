@@ -49,3 +49,9 @@ When a pointer failed to match the buffer overload, the scalar overload could co
 ### 2026-12-19 · Move vector construction and access into Vec
 
 [`Vec`](vec.cppm) was the only class template in the library that inherited from `VectorBase`. It took over the constructors, subscripting and `value_ptr()` when the base class was removed. [`VectorStorage`](vector_storage.cppm) remains responsible for array alignment and zero initialization. The storage member is now private to `Vec`.
+
+### 2026-12-27 · Use standard range formatting for vectors
+
+The [`m3.vector:std_support` partition](std_support.cppm) groups the `std::tuple_size`, `std::tuple_element` and `std::formatter` specializations. It imports [`m3.vector:vec`](vec.cppm), which still defines `Vec` and the `m3::get` overloads.
+
+The vector formatter now passes a read-only span of the `L` components to `std::range_formatter`. The standard library parses both the vector and component specifications and reports invalid runtime formats with `std::format_error`. Numeric vectors keep their default output. Character components now appear in quotes by default. See the [format examples](../../docs/api/vector.md#stdformatter).

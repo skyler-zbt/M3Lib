@@ -269,3 +269,21 @@ Windows 和 Linux 共用一套 [Python 脚本](scripts/)。[依赖更新脚本](
 在 Windows x64 上，GCC 16.2.0 的 Debug 和 Release、Clang 23.1.8 搭配 libc++ 的 Release、MSVC 19.52 的 Release 均通过 14 项 Xmake 常规测试。Clang 和 MSVC 跳过了 26 条常量求值断言，MSVC 另跳过 3 项要求更宽 `long double` 的检查。基准脚本用 GCC 验证了 74 项双库对比，用 Clang 验证了 45 项三库对比，每批 64 个对象，校准目标为 1 ms。
 
 mcpp 搭配 GCC 跑通 14 个程序并构建了两个基准目标。三个无效参数控制用例均返回状态码 2。为避免弹出异常终止对话框，Python 测试模拟了 11 个守卫用例的执行结果。Linux 运行情况待验证。
+
+### 2026-12-27 · 向量格式化
+
+[算术测试](regression/test_arithmetic.cpp)覆盖默认输出、省略方括号、十六进制分量和字符引号，并用指定对齐方式的三维向量检查整体对齐、固定精度和动态精度。运行期分别传入无效的范围和分量格式说明，验证调用方都能捕获 `std::format_error`。
+
+在 Windows x64 上，GCC 16.2.0、Clang 23.1.8 搭配 libc++ 和 MSVC 19.52 的 Debug 和 Release 均通过 14 项常规测试和 11 项守卫测试。MSVC Debug 使用 `/MD /Z7`。GCC 和 Clang 每次执行 431,838 项运行期检查，MSVC 每次执行 430,846 项。Clang 和 MSVC 跳过了 26 条常量求值断言，MSVC 另跳过 3 组要求更宽 `long double` 的检查。三套工具链的 Release 均通过独立消费项目测试，[向量示例](../docs/api/vector.zh-CN.md#示例)的输出也与文档一致。
+
+### 2026-12-27 · 矩阵与四元数格式化
+
+[矩阵测试](regression/test_matrix.cpp)检查列顺序和对齐列向量的动态精度输出。[四元数测试](regression/test_quaternion.cpp)覆盖单位四元数和非单位四元数的原始系数。两组测试都检查默认前缀及 `{:n}` 去除前缀的效果，并验证精度层级错误时调用方能捕获 `std::format_error`。
+
+上述六套 Windows x64 配置再次通过全部 25 项测试，跳过项保持不变。GCC 和 Clang 每次执行 431,846 项检查，MSVC 每次执行 430,854 项。三套工具链的 Release 均通过独立消费项目测试，仅导入对应模块和 `std` 即可格式化各自的类型。两份文档示例的输出均与预期一致，两个无效格式字面量均在编译期被拒绝。
+
+### 2026-12-27 · 通过独立导入验证标准库特化
+
+[向量](imports/test_import_vector.cpp)、[矩阵](imports/test_import_matrix.cpp)和[四元数](imports/test_import_quaternion.cpp)测试各自仅导入对应的 M3Lib 模块和 `std`，验证格式化结果。矩阵测试还在未直接导入 `m3.vector` 的情况下，检查列向量的元组特征、引用结构化绑定和单列格式化。
+
+拆出 `:std_support` 分区后，Windows x64 上的 GCC 16.2.0 和 Clang 23.1.8（libc++）在 Debug 和 Release 下均通过 14 项常规测试和 11 项守卫测试。Clang 仍跳过 26 条常量求值断言。额外的 Release 检查确认，两套编译器在只导入 `m3.matrix` 时均拒绝直接使用 `m3::Vec` 和 `m3::ivec2`，补充导入 `m3.vector` 后均可使用。向量、矩阵和旋转文档中的六个示例在两套编译器上的输出均与文档一致。本轮未测试 MSVC。

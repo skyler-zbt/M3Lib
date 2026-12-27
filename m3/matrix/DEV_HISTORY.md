@@ -47,3 +47,9 @@ A non-null `int*` could convert to `true` and initialize a Boolean identity matr
 ### 2026-12-19 · Move matrix construction and access into Mat
 
 [`Mat`](mat.cppm) took over construction, indexing, column views and packed export from `MatrixBase`. The base class was removed. `Mat` now holds a private [`MatrixStorage`](matrix_storage.cppm) member containing an array of `Vec` columns. For an lvalue matrix, `m[c]` still returns a reference to the stored column.
+
+### 2026-12-27 · Format matrices by column
+
+The [`m3.matrix:std_support` partition](std_support.cppm) imports [`m3.matrix:mat`](mat.cppm) and uses a non-exported import of `m3.vector` to reuse the [vector formatter](../vector/std_support.cppm). The [matrix example](../../docs/api/matrix.md#exporting-a-matrix-in-column-major-order) shows how to bind and format a column with only `std` and `m3.matrix` imported.
+
+The matrix formatter passes a read-only span of column vectors to `std::range_formatter`. The `cols` prefix identifies the column order in output such as `cols[[1, 2], [3, 4]]`. Alignment padding never appears in the output.

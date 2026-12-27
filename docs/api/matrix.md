@@ -11,10 +11,11 @@ Square matrices of order two to four use column-major storage. Use `import m3;` 
    1. [Member functions](#member-functions)
    2. [Non-member functions](#non-member-functions)
    3. [Matrix inversion](#matrix-inversion)
-3. [Floating-point environment](#floating-point-environment)
-4. [Synopsis](#synopsis)
-5. [Examples](#examples)
-6. [See also](#see-also)
+3. [Helper classes](#helper-classes)
+4. [Floating-point environment](#floating-point-environment)
+5. [Synopsis](#synopsis)
+6. [Examples](#examples)
+7. [See also](#see-also)
 
 ## Types
 
@@ -66,6 +67,14 @@ Exported by module `m3.math` · Namespace `m3`
 
 Both functions accept square matrices of order 2, 3 or 4 with `float`, `double` or `long double` elements. Neither modifies the input.
 
+## Helper classes
+
+Available through `m3.matrix` · Namespace `std`
+
+| Name | Description |
+| --- | --- |
+| [`std::formatter`](#stdformatter) | Formats a matrix as a sequence of columns with the prefix `cols` |
+
 ## Floating-point environment
 
 `inverse` and `try_inverse` assume round-to-nearest with ties to even, gradual underflow and preserved NaN and infinity semantics. Avoid optimizations that allow arbitrary reassociation. The functions leave the calling thread’s settings unchanged. Treating subnormal inputs or results as zero (DAZ or FTZ) can change values, success and error classification.
@@ -74,7 +83,7 @@ Both functions accept square matrices of order 2, 3 or 4 with `float`, `double` 
 
 `M` denotes `Mat<C, R, T, Q>`.
 
-When importing `m3.matrix` separately, also import `m3.vector` to name `m3::Vec` directly.
+With `import std;` and `import m3.matrix;` you can format a matrix or any of its columns and use structured bindings on a column. Use `M::column_type` to name the column type. To name `m3::Vec` or `m3::vec2` directly, also import `m3.vector`.
 
 ### Mat
 
@@ -284,29 +293,48 @@ On success, dereference the returned `std::expected` to obtain the inverse. Ther
 
 [Example · Transforming coordinates with an inverse matrix](#transforming-coordinates-with-an-inverse-matrix)
 
+### std::formatter
+
+If `std::formattable<Vec<R, T, Q>, char>` holds, `std::formatter<M, char>` inherits from `std::range_formatter<Vec<R, T, Q>, char>`. Each inner list represents a [column vector](vector.md#stdformatter) `m[c]` in increasing column order. The first colon introduces the format for the matrix, the second for each column and the third for each scalar.
+
+| Format string | Effect |
+| --- | --- |
+| `"{}"` | Prints the columns with the prefix `cols`, as in `cols[[1, 2], [3, 4]]`. |
+| `"{:n}"` | Omits the prefix and outer brackets, leaving `[1, 2], [3, 4]`. |
+| `"{:::.2f}"` | Prints each floating-point entry with two digits after the decimal point. |
+
+**Errors** `"{::.2f}"` applies the precision to a column and fails compile-time format checking. For invalid runtime format strings, the standard library throws `std::format_error` for the caller to handle.
+
+[Example · Exporting a matrix in column-major order](#exporting-a-matrix-in-column-major-order)
+
 ## Examples
 
 ### Exporting a matrix in column-major order
 
-`packed[2]` holds the first entry of the second column at the time of export. Changing the matrix later leaves the copy unchanged.
+`packed[2]` holds the first entry of the second column at the time of export. Assigning to `x` through a structured binding updates that column and leaves the copy unchanged.
 
 ```cpp
 import std;
-import m3;
+import m3.matrix;
 
 int main() {
-  const int data[]{1, 2, 3, 4};
-  m3::Mat2<int> m{data};
+  const float data[]{1.f, 2.f, 3.f, 4.f};
+  m3::Mat2<float> m{data};
   const auto packed = m.to_column_major_array();
-  m(1, 0) = 8;
-  std::println("{} {}", packed[2], m(1, 0));
+  auto& [x, y] = m[1];
+  x = 2.f * y;
+  std::println("packed = {}", packed);
+  std::println("column = {}", m[1]);
+  std::println("m = {:::.2f}", m);
 }
 ```
 
 **Possible output**
 
 ```text
-3 8
+packed = [1, 2, 3, 4]
+column = [8, 4]
+m = cols[[1.00, 2.00], [8.00, 4.00]]
 ```
 
 ### Transforming coordinates with an inverse matrix

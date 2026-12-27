@@ -1,3 +1,4 @@
+import std;
 import m3.quaternion;
 
 static_assert(m3::c_FloatingPoint<float>);
@@ -6,5 +7,5 @@ static_assert((q * m3::conjugate(q)).w() == 1.f);
 
 int main()
 {
-  return (q * m3::quat{}).x() != 1.f;
+  return (q * m3::quat{}).x() != 1.f || std::format("{}", q) != "xyzw[1, 0, 0, 0]";
 }

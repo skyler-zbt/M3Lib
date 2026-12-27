@@ -218,12 +218,24 @@ M3Lib 为 CPU 提供固定尺寸的向量、矩阵、四元数及相关数学运
 
 ## 辅助类
 
-由模块 `m3.vector` 导出 · 命名空间 `std`
+导入 `m3.vector` 后可用 · 命名空间 `std`
 
 | 名称 | 说明 |
 | --- | --- |
 | [`std::tuple_size`](api/vector.zh-CN.md#stdtuple_size-stdtuple_element) [`std::tuple_element`](api/vector.zh-CN.md#stdtuple_size-stdtuple_element) | 支持向量的结构化绑定 |
-| [`std::formatter`](api/vector.zh-CN.md#stdformatter) | 按分量顺序格式化向量 |
+| [`std::formatter`](api/vector.zh-CN.md#stdformatter) | 用标准范围格式说明设置整个向量及其分量的输出格式 |
+
+导入 `m3.matrix` 后可用 · 命名空间 `std`
+
+| 名称 | 说明 |
+| --- | --- |
+| [`std::formatter`](api/matrix.zh-CN.md#stdformatter) | 按列格式化矩阵，默认带 `cols` 前缀 |
+
+导入 `m3.quaternion` 后可用 · 命名空间 `std`
+
+| 名称 | 说明 |
+| --- | --- |
+| [`std::formatter`](api/rotation.zh-CN.md#stdformatter) | 格式化四元数的原始系数，默认带 `xyzw` 前缀 |
 
 ## 注解
 
@@ -291,7 +303,7 @@ M3Lib 为 CPU 提供固定尺寸的向量、矩阵、四元数及相关数学运
 
 - 命名并检查 `std::expected` 结果，成功后再解引用。借用结果内部的指针或跨度时须保持结果对象存活。仅在失败时调用 `error()`。
 - 越界下标、类型匹配的空指针、颠倒的 `clamp` 边界和有符号最小值的取负或 `abs` 会调用 `std::abort`。外部输入应提前验证。
-- 格式化可能抛出异常。当前不承诺整个项目可在关闭异常时构建。
+- 使用运行期格式字符串格式化[向量](api/vector.zh-CN.md#stdformatter)、[矩阵](api/matrix.zh-CN.md#stdformatter)或[四元数](api/rotation.zh-CN.md#stdformatter)时，由调用方处理标准库抛出的 `std::format_error`。当前不承诺整个项目可在关闭异常时构建。
 
 ## 概要
 

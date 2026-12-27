@@ -561,6 +561,39 @@ void qualifier()
   type<double, Qualifier>();
 }
 
+void check_formatting()
+{
+  const m3::ivec3 sample{1, 2, 3};
+  runner.truth(std::format("{}", sample) == "[1, 2, 3]", "default vector format");
+  runner.truth(std::format("{:n}", sample) == "1, 2, 3", "omit vector brackets");
+  runner.truth(std::format("{::x}", m3::ivec3{10, 11, 12}) == "[a, b, c]", "hex components");
+  runner.truth(
+    std::format("{}", m3::Vec<2, char>{'a', 'b'}) == "['a', 'b']",
+    "character components use the default range quoting");
+
+  const m3::Vec<3, float, Q::aligned_high> velocity{1.f, 1.25f, 2.5f};
+  runner.truth(
+    std::format("{:>20:.2f}", velocity) == "  [1.00, 1.25, 2.50]",
+    "align the whole vector and format only its logical components");
+  runner.truth(
+    std::format("{::.{}f}", velocity, 2) == "[1.00, 1.25, 2.50]",
+    "dynamic component precision");
+
+  for (const auto spec : {"{:x}", "{::f}"})
+  {
+    bool rejected = false;
+    try
+    {
+      (void)std::vformat(spec, std::make_format_args(sample));
+    }
+    catch (const std::format_error &)
+    {
+      rejected = true;
+    }
+    runner.truth(rejected, std::format("reject invalid vector format {}", spec));
+  }
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -577,18 +610,7 @@ int main(int argc, char *argv[])
       });
   if (argc != 1)
     return 2;
-  const m3::ivec3 sample{1, 2, 3};
-  runner.truth(std::format("{}", sample) == "[1, 2, 3]", "default vector format");
-  bool rejected = false;
-  try
-  {
-    (void)std::vformat("{:x}", std::make_format_args(sample));
-  }
-  catch (const std::format_error &)
-  {
-    rejected = true;
-  }
-  runner.truth(rejected, "unsupported vector format");
+  check_formatting();
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

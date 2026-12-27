@@ -1,3 +1,4 @@
+import std;
 import m3.vector;
 
 static_assert(m3::c_VectorLike<m3::ivec2>);
@@ -11,6 +12,9 @@ constexpr bool check()
   int *ptr = input;
   const m3::ivec2 v{ptr};
   const auto sum = v * 2 + v;
+  const auto &[x, y] = sum;
+  if (&x != &m3::get<0>(sum) || &y != &m3::get<1>(sum))
+    return false;
   const auto result = m3::try_divide(v, m3::ivec2{1, 0});
   if (result)
     return false;
@@ -23,5 +27,5 @@ static_assert(check());
 
 int main()
 {
-  return !check();
+  return !check() || std::format("{}", m3::ivec2{1, 3}) != "[1, 3]";
 }

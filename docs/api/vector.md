@@ -49,12 +49,12 @@ Exported by module `m3.vector` · Namespace `m3`
 
 ## Helper classes
 
-Exported by module `m3.vector` · Namespace `std`
+Available through `m3.vector` · Namespace `std`
 
 | Name | Description |
 | --- | --- |
 | [`std::tuple_size`](#stdtuple_size-stdtuple_element) [`std::tuple_element`](#stdtuple_size-stdtuple_element) | Enables structured bindings for vectors |
-| [`std::formatter`](#stdformatter) | Formats a vector in component order |
+| [`std::formatter`](#stdformatter) | Formats a vector using standard range and component format specifications |
 
 ## Synopsis
 
@@ -200,11 +200,21 @@ For Boolean vectors, converting each arithmetic result back to `bool` makes `+`,
 
 ### std::tuple_size, std::tuple_element
 
-`std::tuple_size_v<V>` is `L` and `std::tuple_element_t<I, V>` is `T`. Use `import std;` as well as `import m3;` for structured bindings, particularly when decomposing a returned `std::array`.
+`std::tuple_size_v<V>` is `L` and `std::tuple_element_t<I, V>` is `T`. Structured bindings use [`m3::get`](#get) to access the components. This also works for a [matrix column](matrix.md#exporting-a-matrix-in-column-major-order).
 
 ### std::formatter
 
-If `std::formattable<T, char>` holds, `std::formatter<V, char>` writes a bracketed, comma-separated list using the default scalar format. A nonempty format specification is rejected during format checking or throws `std::format_error` during runtime parsing.
+If `std::formattable<T, char>` holds, `std::formatter<V, char>` inherits from `std::range_formatter<T, char>`. The first colon introduces the format for the whole vector. A second colon introduces the format for each component.
+
+| Format string | Effect |
+| --- | --- |
+| `"{}"` | Lists components in order, as in `[1, 2, 3]`. A vector of `char` uses quoted debug output by default, as in `['a', 'b']`. |
+| `"{:>20}"` | Right-aligns the whole vector in a field of minimum width 20. |
+| `"{:n}"` | Omits the surrounding brackets. |
+| `"{::.2f}"` | Prints each floating-point component with two digits after the decimal point. |
+| `"{::x}"` | Prints each integer component in lowercase hexadecimal. |
+
+**Errors** An invalid specification such as `"{:x}"` for an `ivec3` fails compile-time format checking. When parsing a runtime format string, the standard library throws `std::format_error` for the caller to handle.
 
 [Example](#example)
 
@@ -212,11 +222,13 @@ If `std::formattable<T, char>` holds, `std::formatter<V, char>` writes a bracket
 
 ```cpp
 import std;
-import m3;
+import m3.vector;
 
 int main() {
   const m3::ivec3 position{7, 8, 9};
+  const m3::vec3 velocity{1.f, 1.25f, 2.5f};
   std::println("position = {}", position);
+  std::println("velocity = {::.2f}", velocity);
 }
 ```
 
@@ -224,6 +236,7 @@ int main() {
 
 ```text
 position = [7, 8, 9]
+velocity = [1.00, 1.25, 2.50]
 ```
 
 ## See also

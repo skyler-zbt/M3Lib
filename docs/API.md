@@ -218,12 +218,24 @@ Exported by module `m3.math` · Namespace `m3`
 
 ## Helper classes
 
-Exported by module `m3.vector` · Namespace `std`
+Available through `m3.vector` · Namespace `std`
 
 | Name | Description |
 | --- | --- |
 | [`std::tuple_size`](api/vector.md#stdtuple_size-stdtuple_element) [`std::tuple_element`](api/vector.md#stdtuple_size-stdtuple_element) | Enables structured bindings for vectors |
-| [`std::formatter`](api/vector.md#stdformatter) | Formats a vector in component order |
+| [`std::formatter`](api/vector.md#stdformatter) | Formats a vector using standard range and component format specifications |
+
+Available through `m3.matrix` · Namespace `std`
+
+| Name | Description |
+| --- | --- |
+| [`std::formatter`](api/matrix.md#stdformatter) | Formats a matrix as a sequence of columns with the prefix `cols` |
+
+Available through `m3.quaternion` · Namespace `std`
+
+| Name | Description |
+| --- | --- |
+| [`std::formatter`](api/rotation.md#stdformatter) | Formats raw quaternion coefficients with the prefix `xyzw` |
 
 ## Notes
 
@@ -291,7 +303,7 @@ In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifie
 
 - Test a named `std::expected` result before dereferencing it. Keep it alive while borrowing a pointer or span from its value. Use `error()` only on failure.
 - Invalid indices, typed null pointers, reversed `clamp` bounds and signed-minimum negation or `abs` call `std::abort`. Validate external input before calling.
-- Formatting can throw. The library does not promise a complete build with exceptions disabled.
+- When formatting a [vector](api/vector.md#stdformatter), [matrix](api/matrix.md#stdformatter) or [quaternion](api/rotation.md#stdformatter) with a runtime format string, handle `std::format_error` from the standard library at the call site. The library does not promise a complete build with exceptions disabled.
 
 ## Synopsis
 

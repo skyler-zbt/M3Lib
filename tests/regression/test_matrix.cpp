@@ -300,10 +300,39 @@ void qualifier()
   type<double, Qualifier>();
 }
 
+void check_formatting()
+{
+  const int values[]{1, 2, 3, 4};
+  const m3::Mat2<int> sample{values};
+  runner.truth(std::format("{}", sample) == "cols[[1, 2], [3, 4]]", "matrix in column order");
+  runner.truth(
+    std::format("{:n}", sample) == "[1, 2], [3, 4]",
+    "omit matrix prefix and outer brackets only");
+
+  const float data[]{1.25f, 2.f, 3.f, 4.f, -5.5f, 6.f, 7.f, 8.f, 9.f};
+  const m3::Mat3<float, Q::aligned_high> aligned{data};
+  runner.truth(
+    std::format("{:::.{}f}", aligned, 2) ==
+      "cols[[1.25, 2.00, 3.00], [4.00, -5.50, 6.00], [7.00, 8.00, 9.00]]",
+    "dynamic precision for matrix elements excludes column padding");
+
+  bool rejected = false;
+  try
+  {
+    (void)std::vformat("{::.2f}", std::make_format_args(aligned));
+  }
+  catch (const std::format_error &)
+  {
+    rejected = true;
+  }
+  runner.truth(rejected, "reject scalar precision applied to a matrix column");
+}
+
 } // namespace
 
 int main()
 {
+  check_formatting();
   // Read at runtime so a sanitizer can observe the integer promotions in *=.
   const volatile std::uint16_t factor = 65535;
   runner.truth(narrow_scalar_products(factor), "Mat2<uint16_t> diagonal 65535 times 65535");

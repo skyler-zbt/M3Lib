@@ -12,10 +12,11 @@ Quaternions use `(x, y, z, w)` coefficient order. Unit quaternions represent rot
    2. [Non-member functions](#non-member-functions)
    3. [Rotations](#rotations)
    4. [Homogeneous transforms](#homogeneous-transforms)
-3. [Rotation conventions](#rotation-conventions)
-4. [Synopsis](#synopsis)
-5. [Examples](#examples)
-6. [See also](#see-also)
+3. [Helper classes](#helper-classes)
+4. [Rotation conventions](#rotation-conventions)
+5. [Synopsis](#synopsis)
+6. [Examples](#examples)
+7. [See also](#see-also)
 
 ## Types
 
@@ -71,6 +72,14 @@ Exported by module `m3.math` · Namespace `m3`
 | --- | --- |
 | [`transform_point`](#transform_point) | Transforms a point and divides by the homogeneous coordinate when nonzero |
 | [`transform_direction`](#transform_direction) | Transforms a direction without translation |
+
+## Helper classes
+
+Available through `m3.quaternion` · Namespace `std`
+
+| Name | Description |
+| --- | --- |
+| [`std::formatter`](#stdformatter) | Formats raw quaternion coefficients with the prefix `xyzw` |
 
 ## Rotation conventions
 
@@ -135,7 +144,7 @@ static constexpr Quat from_xyzw(T x, T y, T z, T w) noexcept;
 constexpr std::array<T, 4> to_xyzw() const noexcept;
 ```
 
-**Return value** An independent `std::array<T, 4>` containing `(x, y, z, w)` in that order. Use `import std;` alongside `import m3;` for structured bindings of the array. Indexed access also works with `import m3;` alone.
+**Return value** An independent `std::array<T, 4>` containing `(x, y, z, w)` in that order. Use `import std;` alongside `import m3.quaternion;` or `import m3;` for structured bindings of the array. Indexed access works with the M3Lib module alone.
 
 ### x, y, z, w
 
@@ -303,18 +312,33 @@ constexpr Vec<3, T, Q> transform_direction(const Mat<4, 4, T, Q>& m,
 
 [Example · Translation along the x-axis](#translation-along-the-x-axis)
 
+### std::formatter
+
+If `std::formattable<T, char>` holds, `std::formatter<Quat<T, Q>, char>` inherits from `std::range_formatter<T, char>`. It prints the raw coefficients in [`to_xyzw()`](#to_xyzw) order without normalizing the quaternion. The second colon introduces the format for each coefficient.
+
+| Format string | Effect |
+| --- | --- |
+| `"{}"` | Prints the coefficients with the prefix `xyzw`, as in `xyzw[0, 0, 0, 1]` for the identity quaternion. |
+| `"{:n}"` | Omits the prefix and brackets, leaving `0, 0, 0, 1`. |
+| `"{::.2f}"` | Prints each coefficient with two digits after the decimal point. |
+
+**Errors** An invalid specification such as `"{:.2f}"` fails compile-time format checking. For invalid runtime format strings, the standard library throws `std::format_error` for the caller to handle.
+
+[Example · Coefficient order](#coefficient-order)
+
 ## Examples
 
 ### Coefficient order
 
 ```cpp
 import std;
-import m3;
+import m3.quaternion;
 
 int main() {
   constexpr auto q = m3::quat::from_xyzw(1.f, 2.f, 3.f, 4.f);
   const auto [x, y, z, w] = q.to_xyzw();
   std::println("{} {} {} {}", x, y, z, w);
+  std::println("{::.2f}", q);
 }
 ```
 
@@ -322,6 +346,7 @@ int main() {
 
 ```text
 1 2 3 4
+xyzw[1.00, 2.00, 3.00, 4.00]
 ```
 
 ### Rotation order
