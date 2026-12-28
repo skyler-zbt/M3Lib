@@ -1,6 +1,6 @@
 # M3Lib 开发历史
 
-[English](DEV_HISTORY.md) · [首页](../README.zh-CN.md) · [API 参考](API.zh-CN.md) · [构建指南](BUILD.zh-CN.md)
+[English](DEV_HISTORY.md) · [首页](../README.zh-CN.md) · [现行设计决策](CURRENT_DECISIONS.zh-CN.md) · [API 参考](API.zh-CN.md) · [构建指南](BUILD.zh-CN.md)
 
 各条目按设计、实现或测试的日期记录，可能与提交日期不同。
 

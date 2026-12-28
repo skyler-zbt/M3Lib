@@ -1,6 +1,6 @@
 # M3Lib development history
 
-[简体中文](DEV_HISTORY.zh-CN.md) · [Home](../README.md) · [API reference](API.md) · [Build guide](BUILD.md)
+[简体中文](DEV_HISTORY.zh-CN.md) · [Home](../README.md) · [Current design decisions](CURRENT_DECISIONS.md) · [API reference](API.md) · [Build guide](BUILD.md)
 
 The dates below refer to design decisions, implementation work or test runs. They can differ from commit dates.
 
