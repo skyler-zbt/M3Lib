@@ -102,7 +102,7 @@ constexpr bool matrix_api()
   static_assert(requires(const M &a) {
     { m3::component_multiply(a, a) } noexcept -> std::same_as<M>;
   });
-  if constexpr (std::floating_point<T>)
+  if constexpr (!std::same_as<T, bool>)
   {
     static_assert(requires(M &a, T s) {
       { a / s } noexcept -> std::same_as<M>;

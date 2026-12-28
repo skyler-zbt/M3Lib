@@ -14,6 +14,15 @@ constexpr auto mixed = m3::lerp(m3::Vec<2, short>{2, -2}, m3::Vec<2, short>{5, 1
 static_assert(mixed[0] == 8 && mixed[1] == 4);
 static_assert(m3::mix(false, true, true) && !m3::mix(false, true, false));
 static_assert(m3::abs(static_cast<signed char>(-127)) == 127);
+static_assert(
+  m3::abs(std::numeric_limits<signed char>::lowest()) == std::numeric_limits<signed char>::max());
+static_assert(!std::signbit(m3::abs(-0.f)));
+static_assert(std::signbit(m3::min(-0.f, 0.f)) && !std::signbit(m3::max(0.f, -0.f)));
+constexpr float qnan = std::numeric_limits<float>::quiet_NaN();
+static_assert(std::isnan(m3::min(0.f, qnan)) && std::isnan(m3::max(qnan, 0.f)));
+static_assert(std::isnan(m3::clamp(qnan, 1.f, 0.f)) && std::isnan(m3::clamp(1.f, 0.f, qnan)));
+static_assert(std::isnan(m3::mod(qnan, 0.f)) && std::isnan(m3::mod(1.f, -0.f)));
+static_assert(std::isnan(m3::step(qnan, 0.f)) && std::isnan(m3::smoothstep(1.f, 1.f, qnan)));
 static_assert(m3::step(0.5f, 0.5f) == 1.f);
 static_assert(m3::smoothstep(0.f, 1.f, 0.5f) == 0.5f);
 static_assert(m3::smoothstep<const float>(0.f, 1.f, 0.25f) == 0.15625f);
@@ -27,7 +36,10 @@ static_assert(
 constexpr m3::vec3 samples{0.f, 2.f, 4.f};
 static_assert(m3::step(2.f, samples) == m3::vec3{0.f, 1.f, 1.f});
 static_assert(m3::smoothstep(1.f, 3.f, samples) == m3::vec3{0.f, 0.5f, 1.f});
+static_assert(m3::smoothstep(3.f, 1.f, samples) == m3::vec3{1.f, 0.5f, 0.f});
+static_assert(m3::smoothstep(2.f, 2.f, samples) == m3::vec3{0.f, 1.f, 1.f});
 static_assert(m3::clamp(samples, 1.f, 3.f) == m3::vec3{1.f, 2.f, 3.f});
+static_assert(m3::clamp(samples, 3.f, 1.f) == m3::vec3{1.f, 2.f, 3.f});
 
 template <int L, typename T, Q Qualifier>
 void floating()
@@ -93,19 +105,23 @@ void floating()
       }
     }
   }
-  // Equal bounds select the second operand, including its zero sign.
+  // Opposite zero signs are ordered independently of operand order.
   for (T y : {T{0}, -T{0}})
   {
     const auto x = test::as_m3<Qualifier>(G{-y});
     const auto bound = test::as_m3<Qualifier>(G{y});
-    runner.check(m3::abs(-y), -y, "abs signed zero", true);
-    runner.vector(m3::abs(x), G{-y}, "abs vector signed zero", true);
-    runner.check(m3::min(-y, y), y, "min signed tie", true);
-    runner.check(m3::max(-y, y), y, "max signed tie", true);
-    runner.vector(m3::min(x, bound), G{y}, "min vector signed tie", true);
-    runner.vector(m3::max(x, bound), G{y}, "max vector signed tie", true);
-    runner.vector(m3::min(x, y), G{y}, "min scalar bound signed tie", true);
-    runner.vector(m3::max(x, y), G{y}, "max scalar bound signed tie", true);
+    runner.check(m3::abs(-y), T{0}, "abs signed zero", true);
+    runner.vector(m3::abs(x), G{T{0}}, "abs vector signed zero", true);
+    runner.check(m3::min(-y, y), -T{0}, "min signed tie", true);
+    runner.check(m3::max(-y, y), T{0}, "max signed tie", true);
+    runner.check(m3::min(y, y), y, "min identical zeros", true);
+    runner.check(m3::max(y, y), y, "max identical zeros", true);
+    runner.vector(m3::min(x, bound), G{-T{0}}, "min vector signed tie", true);
+    runner.vector(m3::max(x, bound), G{T{0}}, "max vector signed tie", true);
+    runner.vector(m3::min(x, y), G{-T{0}}, "min scalar bound signed tie", true);
+    runner.vector(m3::max(x, y), G{T{0}}, "max scalar bound signed tie", true);
+    runner.check(m3::clamp(T{-1}, y, -y), -T{0}, "clamp lower zero", true);
+    runner.check(m3::clamp(T{1}, y, -y), T{0}, "clamp upper zero", true);
     runner.check(m3::clamp(-y, y, T{1}), -y, "clamp retains input zero", true);
     runner.vector(m3::clamp(x, y, T{1}), G{-y}, "clamp vector zero", true);
     for (T weight : {T{0}, T{1}, std::numeric_limits<T>::max()})
@@ -192,6 +208,51 @@ void floating()
 }
 
 template <int L, typename T, Q Qualifier>
+void special_values()
+{
+  using V = m3::Vec<L, T, Qualifier>;
+  constexpr T nan = std::numeric_limits<T>::quiet_NaN();
+  constexpr T inf = std::numeric_limits<T>::infinity();
+  const auto context = runner.with_context(test::case_type<T>(L, Qualifier));
+  V x{T{0.25}}, y{T{1}};
+  x[0] = nan;
+  y[L - 1] = -T{0};
+  const auto low = m3::min(x, y);
+  const auto high = m3::max(y, x);
+  const auto clamped = m3::clamp(x, T{1}, T{0});
+  const auto stepped = m3::step(T{0}, x);
+  const auto reverse = m3::smoothstep(T{1}, T{0}, x);
+  const auto equal = m3::smoothstep(T{0}, T{0}, x);
+  const auto residue = m3::mod(x, y);
+  for (int i = 0; i < L; ++i)
+  {
+    const bool invalid = i == 0;
+    runner.check(low[i], invalid ? nan : i == L - 1 ? -T{0} : T{0.25}, "min mixed lanes", true);
+    runner.check(high[i], invalid ? nan : i == L - 1 ? T{0.25} : T{1}, "max mixed lanes");
+    runner.check(clamped[i], invalid ? nan : T{0.25}, "clamp mixed lanes");
+    runner.check(stepped[i], invalid ? nan : T{1}, "step mixed lanes");
+    runner.check(reverse[i], invalid ? nan : T{0.84375}, "reverse smoothstep mixed lanes");
+    runner.check(equal[i], invalid ? nan : T{1}, "equal smoothstep mixed lanes");
+    runner.check(residue[i], invalid || i == L - 1 ? nan : T{0.25}, "mod mixed lanes");
+  }
+  for (const auto &result :
+       {m3::min(x, nan),
+        m3::max(x, nan),
+        m3::clamp(x, nan, T{1}),
+        m3::clamp(x, T{1}, nan),
+        m3::step(nan, x),
+        m3::mod(x, T{0}),
+        m3::smoothstep(nan, T{1}, x),
+        m3::smoothstep(T{1}, nan, x),
+        m3::smoothstep(-inf, T{0}, x),
+        m3::smoothstep(T{0}, inf, x)})
+  {
+    for (int i = 0; i < L; ++i)
+      runner.truth(std::isnan(result[i]), "invalid shared parameter affects all lanes");
+  }
+}
+
+template <int L, typename T, Q Qualifier>
 void integral()
 {
   test::GVec<L, T> gx{T{0}}, gy{T{0}};
@@ -233,13 +294,37 @@ void dimension()
 {
   floating<L, float, Qualifier>();
   floating<L, double, Qualifier>();
+  special_values<L, float, Qualifier>();
+  special_values<L, double, Qualifier>();
+  special_values<L, long double, Qualifier>();
   integral<L, int, Qualifier>();
   integral<L, unsigned, Qualifier>();
+}
+
+template <std::signed_integral T, Q Qualifier>
+void check_abs_limits()
+{
+  using V = m3::Vec<2, T, Qualifier>;
+  constexpr T low = std::numeric_limits<T>::lowest();
+  constexpr T high = std::numeric_limits<T>::max();
+  static_assert(m3::abs(low) == high);
+  static_assert(m3::abs(V{low, static_cast<T>(-high)}) == V{high, high});
+
+  const volatile T minimum = low;
+  const V v{T{1}, T(minimum)};
+  const auto context = runner.with_context(test::case_type<T>(2, Qualifier));
+  runner.truth(m3::abs(minimum) == high, "abs of signed minimum saturates");
+  runner.truth(m3::abs(v) == V{T{1}, high}, "abs saturates only the affected lane");
+  runner.truth(m3::abs(-v) == m3::abs(v), "abs is invariant under low-bit negation");
 }
 
 template <Q Qualifier>
 void qualifier()
 {
+  check_abs_limits<signed char, Qualifier>();
+  check_abs_limits<short, Qualifier>();
+  check_abs_limits<int, Qualifier>();
+  check_abs_limits<std::int64_t, Qualifier>();
   dimension<1, Qualifier>();
   dimension<2, Qualifier>();
   dimension<3, Qualifier>();
@@ -252,6 +337,31 @@ void floating_limits()
   constexpr T large = std::numeric_limits<T>::max();
   constexpr T small = std::numeric_limits<T>::min();
   constexpr T tiny = std::numeric_limits<T>::denorm_min();
+  constexpr T nan = std::numeric_limits<T>::quiet_NaN();
+  constexpr T inf = std::numeric_limits<T>::infinity();
+  for (T nonfinite : {-inf, inf, nan})
+  {
+    runner.truth(std::isnan(m3::fract(nonfinite)), "non-finite fract");
+    runner.truth(
+      std::isnan(m3::mod(nonfinite, T{1})) && std::isnan(m3::mod(T{1}, nonfinite)),
+      "non-finite mod");
+    runner.truth(
+      std::isnan(m3::smoothstep(nonfinite, nonfinite, T{0})),
+      "non-finite endpoints override equality");
+  }
+  runner.truth(std::isnan(m3::sign(nan)) && std::isnan(m3::abs(nan)), "NaN sign and abs");
+  runner.truth(
+    m3::min(-inf, T{1}) == -inf && m3::max(T{1}, inf) == inf && m3::clamp(inf, inf, -inf) == inf &&
+      m3::step(inf, inf) == T{1},
+    "ordered infinities");
+  runner.truth(
+    m3::smoothstep(T{0}, T{1}, -inf) == T{0} && m3::smoothstep(T{0}, T{1}, inf) == T{1} &&
+      m3::smoothstep(T{1}, T{0}, -inf) == T{1} && m3::smoothstep(T{1}, T{0}, inf) == T{0},
+    "infinite samples at finite endpoints");
+  runner.truth(
+    m3::smoothstep(T{1}, T{1}, T{1}) == T{1} && m3::smoothstep(T{1}, T{1}, T{0}) == T{0} &&
+      std::isnan(m3::smoothstep(T{1}, T{1}, nan)),
+    "equal endpoints select step");
   const T x = T{-5};
   runner.truth(
     m3::mod<const T>(x, T{3}) == T{1} && m3::mod(x, T{3}) == T{1} &&
@@ -297,14 +407,23 @@ void floating_limits()
   runner.truth(
     m3::smoothstep(T{0}, tiny, input) == m3::Vec<4, T>{T{0}, T{0}, T{1}, T{1}},
     "narrowest smoothstep interval");
+  runner.truth(
+    m3::smoothstep(tiny, T{0}, input) == m3::Vec<4, T>{T{1}, T{1}, T{0}, T{0}},
+    "narrowest reversed smoothstep interval");
   // At t = 2^-20 the cubic is exactly representable in binary32 and binary64.
   runner.truth(
     m3::smoothstep(T{0}, T{1}, T{0x1p-20}) == T{0x1.7ffffp-39},
     "tiny nonzero smoothstep result");
+  runner.truth(
+    m3::smoothstep(T{0}, T{-1}, -T{0x1p-20}) == T{0x1.7ffffp-39},
+    "tiny nonzero reversed smoothstep result");
   const m3::Vec<4, T> wide{-large, -large / 2, large / 2, large};
   runner.truth(
     m3::smoothstep(-large, large, wide) == m3::Vec<4, T>{T{0}, T{0.15625}, T{0.84375}, T{1}},
     "scaled smoothstep endpoints and quarter points");
+  runner.truth(
+    m3::smoothstep(large, -large, wide) == m3::Vec<4, T>{T{1}, T{0.84375}, T{0.15625}, T{0}},
+    "scaled reversed smoothstep endpoints and quarter points");
 }
 
 template <typename T>
@@ -332,31 +451,14 @@ void interpolation_limits()
 
 } // namespace
 
-int main(int argc, char **argv)
+int main(int argc, char **)
 {
-  if (argc == 2)
-  {
-    constexpr auto minimum = std::numeric_limits<int>::lowest();
-    const std::string_view mode = argv[1];
-    if (mode == "--scalar-clamp-reversed")
-    {
-      return test::expect_abort([] { static_cast<void>(m3::clamp(0, 1, -1)); });
-    }
-    if (mode == "--vector-clamp-reversed")
-    {
-      return test::expect_abort([] { static_cast<void>(m3::clamp(m3::ivec2{0, 0}, 1, -1)); });
-    }
-    if (mode == "--scalar-abs-min")
-    {
-      return test::expect_abort([=] { static_cast<void>(m3::abs(minimum)); });
-    }
-    if (mode == "--vector-abs-min")
-    {
-      return test::expect_abort([=] { static_cast<void>(m3::abs(m3::ivec2{1, minimum})); });
-    }
-  }
   if (argc != 1)
     return 2;
+
+  runner.truth(m3::clamp(0, 1, -1) == 0, "reversed scalar clamp");
+  runner.truth(m3::clamp(m3::ivec2{0, 0}, 1, -1) == m3::ivec2{0, 0}, "reversed vector clamp");
+  runner.truth(m3::clamp(m3::ivec2{-2, 2}, 1, 1) == m3::ivec2{1, 1}, "equal integer bounds");
 
   // At float precision 3 * floor(2^25 / 3) rounds back to 2^25.
   volatile float input = 0x1p25f;

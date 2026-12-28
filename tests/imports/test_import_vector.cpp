@@ -10,13 +10,13 @@ constexpr bool check()
 {
   int input[]{1, 3};
   int *ptr = input;
-  const m3::ivec2 v{ptr};
+  const m3::ivec2 v{ptr, std::size(input)};
   const auto sum = v * 2 + v;
   const auto &[x, y] = sum;
   if (&x != &m3::get<0>(sum) || &y != &m3::get<1>(sum))
     return false;
   const auto result = m3::try_divide(v, m3::ivec2{1, 0});
-  if (result)
+  if (result || v / m3::ivec2{1, 0} != m3::ivec2{1, 0})
     return false;
   const m3::DivideError error = result.error();
   return sum.x() == 3 && sum.y() == 9 && error.component == 1 &&

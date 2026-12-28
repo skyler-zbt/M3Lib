@@ -49,7 +49,7 @@ xmake test -v
 | Command | Selection |
 | --- | --- |
 | `xmake test -v --group=regular` | Four independent imports and ten regression programs |
-| `xmake test -v --group=guards` | Eleven isolated termination checks |
+| `xmake test -v --group=guards` | Three isolated bounds checks |
 | `xmake test -v "test_import_*/*"` | [Vector](imports/test_import_vector.cpp), [matrix](imports/test_import_matrix.cpp), [quaternion](imports/test_import_quaternion.cpp) and [math](imports/test_import_math.cpp), without reference headers |
 | `xmake test -v "test_directxmath/*"` | DirectXMath tests only |
 
@@ -76,13 +76,9 @@ Run `mcpp test --list` to inspect discovery or `mcpp test test_geometry --strict
 
 Each guard runs in its own process. The [fixture](support/reference_checks.cppm) handles `SIGABRT` and exits with status 0. Returning normally or failing to install the handler gives 1, an unknown option gives 2, and `std::terminate` gives 3. A failure to launch, a timeout or an unrelated crash fails verification.
 
-| Program | Guard cases |
-| --- | --- |
-| `test_arithmetic` | Negating a matrix containing the signed minimum |
-| `test_common_math` | Reversed clamp bounds and absolute value of the signed minimum, each scalar and vector |
-| `test_division_output` | Vector and matrix typed null pointers, vector bounds, column bounds, row bounds, negating a vector containing the signed minimum |
+The three guards in `test_division_output` cover vector, matrix column and matrix row bounds. Null and short inputs, reversed clamp bounds and the signed minimum now have value checks in the regular suites.
 
-The mcpp script first runs three invalid-argument controls. It requires status 2 from each dispatcher before running the eleven guards. Inspect `build/mcpp-validation/guards/<profile>/summary.json` for the selected options, executable paths, target configurations and process results. The launch logs record mcpp's reported compiler and target.
+The mcpp script requires status 2 from an invalid-argument control before running the three guards. Inspect `build/mcpp-validation/guards/<profile>/summary.json` for the selected options, executable paths, target configurations and process results. The launch logs record mcpp's reported compiler and target.
 
 ## Checking Clang's standard library
 

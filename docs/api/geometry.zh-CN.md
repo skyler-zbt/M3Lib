@@ -60,7 +60,7 @@ constexpr T dot(const Vec<L, T, Q>& a, const Vec<L, T, Q>& b) noexcept;
 
 所有分量的 `a[i] * b[i]` 之和，结果为 `T` 类型的标量。对于 `bool` 分量，结果表示是否至少有一个位置在两个参数中均为 `true`。
 
-**注解**　有符号整数的最终精确和须能用 `T` 表示。各乘积和部分和可以超出该范围并在后续运算中抵消。整数计算使用无符号中间量，最后将和转回 `T`。
+**注解**　`bool` 以外的整数遵循[整数运算规则](../API.zh-CN.md#数值域)。乘积和部分和可超出 `T` 的范围并在后续运算中抵消。例如，令 `M` 为 `int` 的最大值，`(M, 2, M)` 与 `(1, 1, -1)` 的点积为 `2`。
 
 ### cross
 
@@ -72,7 +72,7 @@ constexpr Vec<3, T, Q> cross(const Vec<3, T, Q>& a,
 
 按右手定则得到的叉积 `a × b`。x 分量为 `a[1] * b[2] - a[2] * b[1]`。将下标按 `0 → 1 → 2 → 0` 循环置换，依次得到 y 和 z 分量。交换实参会反转方向。
 
-**注解**　对有符号整数，每个分量的最终精确值须能用 `T` 表示。对浮点数，若两个乘积在 `T` 精度下比较相等，则对应分量为零。乘积在表示范围内时，两个相同向量的叉积为零。向量接近平行时，微小的差值可能舍入为零。
+**注解**　`bool` 以外的整数分量遵循与 [`dot`](#dot) 相同的规则。对浮点数，若两个乘积在 `T` 精度下比较相等，则对应分量为零。乘积在表示范围内时，两个相同向量的叉积为零。向量接近平行时，微小的差值可能舍入为零。
 
 [示例 · 面的朝向](#面的朝向)
 
@@ -109,9 +109,9 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> normalize(const Vec<L, T, Q>& v) noexcept;
 ```
 
-在舍入误差范围内与 `v` 同向的单位向量。零向量得到零向量。原向量保持不变。
+在舍入误差范围内与 `v` 同向的单位向量。零向量得到零向量。任一分量为 NaN 或无穷时，结果的所有分量均为 NaN。原向量保持不变。
 
-**注解**　对有限非零输入，即使原长度超过 `T` 的表示范围，也可先缩放副本再归一化。保留次正规输入分量需要浮点环境支持渐进下溢。非有限分量在支持范围之外。
+**注解**　即使长度超过 `T` 的表示范围，有限非零向量仍可归一化。保留次正规输入分量需要浮点环境支持[渐进下溢](../API.zh-CN.md#数值域)。
 
 [示例 · 位移方向](#位移方向)
 
@@ -130,7 +130,7 @@ constexpr Vec<L, T, Q> reflect(const Vec<L, T, Q>& I,
 
 **返回值**　反射向量 `I - 2 * dot(N, I) * N`。
 
-**注解**　浮点结果与直接计算公式的末位可能不同。有符号整数的点积和最终分量均须能用 `T` 表示。`bool` 无法表示系数 `2`，计算反射方向宜使用浮点分量。
+**注解**　浮点结果与直接计算公式的末位可能不同。`bool` 以外的整数分量遵循[整数运算规则](../API.zh-CN.md#数值域)。`bool` 无法表示系数 `2`，计算反射方向宜使用浮点分量。
 
 ### refract
 
@@ -140,7 +140,7 @@ constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
                                const Vec<L, T, Q>& N, T eta) noexcept;
 ```
 
-| 实参 | 含义 |
+| 参数 | 说明 |
 | --- | --- |
 | `I` | 指向界面的单位入射方向 |
 | `N` | 指向入射介质的单位法线，满足 `dot(N, I) <= 0` |
@@ -165,7 +165,8 @@ constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
 import std;
 import m3;
 
-int main() {
+int main()
+{
   constexpr m3::ivec3 u{2, 0, 0}, v{0, 3, 0};
   constexpr auto normal = m3::cross(u, v);
   std::println("{}", normal);
@@ -184,7 +185,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 a{1.f, 1.f}, b{4.f, 5.f};
   const auto u = m3::normalize(b - a);
   std::println("{:.1f} {:.1f}", m3::distance(a, b), m3::length(u));
@@ -205,7 +207,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 incident{0.8f, -0.6f}, normal{0.f, 1.f};
   const auto t = m3::refract(incident, normal, 1.5f);
   const auto r = m3::reflect(incident, normal);

@@ -66,7 +66,7 @@ Exported by module `m3.math` · Namespace `m3`
 
 `T` must be a floating-point type. Overload (1) operates on scalars. Overload (2) applies the same operation to each component and preserves the dimension `L` (`1 ≤ L ≤ 4`), element type `T` and qualifier `Q`. For `pow` and `atan2`, supply two scalars of the same type or two vectors of the same type.
 
-The descriptions assume finite inputs. The domains below apply to every component. Calls outside those domains and results outside the range of `T` have no additional M3Lib guarantees. The underlying standard library and floating-point environment govern math errors. A `constexpr` declaration allows constant evaluation when the arguments and underlying operations permit it.
+Unless otherwise specified, the descriptions assume finite inputs. The domains below apply to every component. Calls outside those domains and results outside the range of `T` have no additional M3Lib guarantees. The underlying standard library and floating-point environment govern math errors. A `constexpr` declaration allows constant evaluation when the arguments and underlying operations permit it.
 
 ## Synopsis
 
@@ -112,7 +112,7 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> inversesqrt(const Vec<L, T, Q>& v) noexcept;  // (2)
 ```
 
-`T{1} / std::sqrt(x)` for positive `x`. A zero argument would require division by zero. To normalize a vector that might be zero, use [`normalize`](geometry.md#normalize).
+`T{1} / std::sqrt(x)` for positive finite `x`. Either zero gives infinity with the same sign. Positive infinity gives positive zero. Negative values and NaN give NaN. To normalize a vector that might be zero, use [`normalize`](geometry.md#normalize).
 
 ### exp
 
@@ -290,7 +290,8 @@ constexpr Vec<L, T, Q> degrees(const Vec<L, T, Q>& v) noexcept;  // (2)
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 base{2.f, 4.f};
   const auto powers = m3::pow(base, m3::vec2{3.f, 2.f});
   const auto logs = m3::log2(powers);
@@ -310,7 +311,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 x{1.f, -1.f}, y{1.f, 1.f};
   const auto angles = m3::degrees(m3::atan2(y, x));
   const auto heights = m3::sin(m3::radians(angles));

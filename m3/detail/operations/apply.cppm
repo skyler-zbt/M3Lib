@@ -101,6 +101,11 @@ constexpr V apply_scalar_binary_right(const V &v, const typename V::value_type s
 {
   if constexpr (std::is_same_v<Op, Div>)
   {
+    // A shared nonzero divisor needs just one check for all lanes at runtime.
+    if constexpr (std::floating_point<typename V::value_type>)
+      if (!std::is_constant_evaluated() && s != 0)
+        return apply_scalar_binary_right(v, s, std::divides<>{});
+
     V result;
     apply_scalar_binary_right_into(result, v, s, op);
     return result;

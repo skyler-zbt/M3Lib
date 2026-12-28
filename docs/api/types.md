@@ -122,12 +122,14 @@ User-defined types can satisfy `c_VectorLike` or `c_MatrixLike` without inheriti
 import std;
 import m3;
 
-template<m3::c_VectorLike V>
-constexpr auto first_component(const V& v) {
+template <m3::c_VectorLike V>
+constexpr auto first_component(const V &v)
+{
   return v[0];
 }
 
-int main() {
+int main()
+{
   const m3::vec3 position{3.f, 4.f, 5.f};
   std::println("{}", first_component(position));
 }

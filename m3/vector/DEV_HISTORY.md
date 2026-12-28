@@ -1,6 +1,6 @@
 # Vector Development History
 
-[简体中文](DEV_HISTORY.zh-CN.md) · [Project history](../../docs/DEV_HISTORY.md) · [Types, access and lifetime](../../docs/api/types.md) · [Vector operations](../../docs/api/vector.md)
+[简体中文](DEV_HISTORY.zh-CN.md) · [Project history](../../docs/DEV_HISTORY.md) · [Type requirements and alignment](../../docs/api/types.md) · [Vectors](../../docs/api/vector.md)
 
 ## Key changes
 
@@ -40,11 +40,11 @@ Subscripts and named accessors kept references for lvalues and began returning c
 
 ### 2026-12-10 · Reject arrays of unknown bound
 
-The [constructors](vec.cppm) explicitly reject arrays of unknown bound because their length cannot be checked at compile time. The pointer overload still requires the caller to provide at least `L` elements.
+The [constructors](vec.cppm) began rejecting arrays of unknown bound because their length cannot be checked at compile time. The pointer-only overload then required at least `L` readable elements. [Adding an element count](#2026-12-28--count-pointer-inputs-and-enable-integer-division) later allowed shorter buffers.
 
 ### 2026-12-17 · Reject pointer values as Boolean components
 
-When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vec.cppm) now rejects incompatible raw pointers and member pointers as Boolean values. It still accepts `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The component constructors also reject direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
+When a pointer failed to match the buffer overload, the scalar overload could convert a non-null pointer to `true`. [Single-argument construction](vec.cppm) began rejecting incompatible raw pointers and member pointers as Boolean values. At the time, it still accepted `bool*` and `const bool*` as buffer inputs and `{0}` as a scalar. The component constructors also rejected direct pointer and array arguments for Boolean components. The checks inspect the argument types and do not cover user-defined conversions. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
 
 ### 2026-12-19 · Move vector construction and access into Vec
 
@@ -55,3 +55,9 @@ When a pointer failed to match the buffer overload, the scalar overload could co
 The [`m3.vector:std_support` partition](std_support.cppm) groups the `std::tuple_size`, `std::tuple_element` and `std::formatter` specializations. It imports [`m3.vector:vec`](vec.cppm), which still defines `Vec` and the `m3::get` overloads.
 
 The vector formatter now passes a read-only span of the `L` components to `std::range_formatter`. The standard library parses both the vector and component specifications and reports invalid runtime formats with `std::format_error`. Numeric vectors keep their default output. Character components now appear in quotes by default. See the [format examples](../../docs/api/vector.md#stdformatter).
+
+### 2026-12-28 · Count pointer inputs and enable integer division
+
+[`Vec`](vec.cppm) replaced `Vec{ptr}` with `Vec{ptr, count}`. It copies at most `L` readable elements and zero-fills the rest. A null pointer or a nonpositive count yields a zero vector. The [pointer constraint](../detail/constraints.cppm) excludes Boolean counts and keeps arrays on the overload that checks their extent at compile time.
+
+The [division operators](operators.cppm) and `divide_into` now accept non-Boolean integers. For example, `ivec3{8, 6, 9} / ivec3{2, 0, 3}` gives `[4, 0, 3]`. Ordinary output may alias either input. On failure, [`try_divide_into`](../../docs/api/division.md#try_divide_into) reports the first failing component and leaves the output unchanged.

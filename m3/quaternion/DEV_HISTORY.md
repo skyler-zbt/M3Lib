@@ -35,3 +35,9 @@ The free function `try_from_axis_angle` became [`try_quat_from_axis_angle`](../.
 The [`m3.quaternion` interface](quaternion.cppm) re-exports two partitions. [`m3.quaternion:quat`](quat.cppm) defines `Quat`, the `quat` alias, multiplication and conjugation. [`m3.quaternion:std_support`](std_support.cppm) imports the type partition and defines the `std::formatter` specialization.
 
 The quaternion formatter passes the array from `to_xyzw()` to `std::range_formatter`. The `xyzw` prefix identifies the coefficient order. Formatting preserves the original coefficients so that non-unit quaternions can be inspected directly.
+
+### 2026-12-28 · Check the rotation produced by a large axis-angle input
+
+At `21a13f8`, a test rotated the positive X axis about the positive Z axis by 2⁶⁴ radians using `long double` with 64 bits of significand precision. On Windows x64, [`try_quat_from_axis_angle`](../../docs/api/rotation.md#try_quat_from_axis_angle) succeeded in Debug and Release with GCC 16.2.0 and libstdc++, and with Clang 23.1.8 using either libc++ or libstdc++. The squared quaternion norm differed from one by about one machine epsilon.
+
+The first two components of the rotated vector were approximately `(-0.949812, 0.312821)`. An independent high-precision calculation gave approximately `(-0.999722, 0.023599)`. Evaluating the half-angle sine and cosine directly showed the same coefficient errors. Checking unit length alone missed the angular error.

@@ -72,7 +72,7 @@ Exported by module `m3.vector` · Namespace `m3`
 | [`x, y, z, w`](api/vector.md#element-access) [`r, g, b, a`](api/vector.md#element-access) [`s, t, p, q`](api/vector.md#element-access) | Accesses position, color or texture components by name |
 | [`value_ptr`](api/vector.md#value_ptr) | Returns a pointer to the first component |
 | [`get`](api/vector.md#get) | Accesses a component by compile-time index |
-| [`operator+`](api/vector.md#operators) [`operator-`](api/vector.md#operators) [`operator*`](api/vector.md#operators) [`operator/`](api/vector.md#operators) | Performs component-wise arithmetic, with division for floating-point types only |
+| [`operator+`](api/vector.md#operators) [`operator-`](api/vector.md#operators) [`operator*`](api/vector.md#operators) [`operator/`](api/vector.md#operators) | Performs component-wise arithmetic. Division excludes `bool`. |
 | [`operator+=`](api/vector.md#operators) [`operator-=`](api/vector.md#operators) [`operator*=`](api/vector.md#operators) [`operator/=`](api/vector.md#operators) | Stores the result in the left operand |
 | [`operator==`](api/vector.md#operators) [`operator!=`](api/vector.md#operators) | Compares two vectors for equality |
 
@@ -88,7 +88,7 @@ Exported by module `m3.matrix` · Namespace `m3`
 | [`to_column_major_array`](api/matrix.md#to_column_major_array) | Copies all entries into a packed column-major array |
 | [`operator*`](api/matrix.md#products) | Multiplies matrices or a matrix and a vector |
 | [`operator*=`](api/matrix.md#products) | Stores the matrix product in the left operand |
-| [`component_multiply`](api/matrix.md#component_multiply-component_divide) [`component_divide`](api/matrix.md#component_multiply-component_divide) | Multiplies or divides corresponding entries, with division for floating-point types only |
+| [`component_multiply`](api/matrix.md#component_multiply-component_divide) [`component_divide`](api/matrix.md#component_multiply-component_divide) | Multiplies or divides corresponding entries. Division excludes `bool`. |
 | [`operator+`](api/matrix.md#other-operators) [`operator-`](api/matrix.md#other-operators) [`operator*`](api/matrix.md#other-operators) [`operator/`](api/matrix.md#other-operators) | Performs entrywise addition, subtraction, negation and scalar arithmetic |
 | [`operator+=`](api/matrix.md#other-operators) [`operator-=`](api/matrix.md#other-operators) [`operator*=`](api/matrix.md#other-operators) [`operator/=`](api/matrix.md#other-operators) | Assigns sums, differences or the result of scalar arithmetic |
 | [`operator==`](api/matrix.md#other-operators) [`operator!=`](api/matrix.md#other-operators) | Compares two matrices for equality |
@@ -102,7 +102,7 @@ Exported by module `m3.vector` · Namespace `m3`
 | [`try_divide`](api/division.md#try_divide) | Divides an integer vector by another vector or by a scalar |
 | [`try_divide_into`](api/division.md#try_divide_into) | Writes the integer vector quotient if every component succeeds |
 | [`add_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`subtract_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Writes a vector sum or difference |
-| [`multiply_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Writes a component-wise product or floating-point quotient |
+| [`multiply_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) | Writes a component-wise product or quotient |
 
 Exported by module `m3.matrix` · Namespace `m3`
 
@@ -129,7 +129,7 @@ Exported by module `m3.math` · Namespace `m3`
 | [`min`](api/common.md#min) | Smaller of two values |
 | [`max`](api/common.md#max) | Larger of two values |
 | [`step`](api/common.md#step) | Threshold function |
-| [`smoothstep`](api/common.md#smoothstep) | Cubic interpolation between two edges |
+| [`smoothstep`](api/common.md#smoothstep) | Cubic interpolation from a start value to an end value |
 
 ### Powers and logarithms
 
@@ -241,17 +241,23 @@ Available through `m3.quaternion` · Namespace `std`
 
 ### Numerical domains
 
-Each function entry lists the overloads, accepted types and input domain. `constexpr` permits constant evaluation when the selected path and standard library support it. Run-time handling of exceptional floating-point inputs assumes IEEE arithmetic with traps disabled and no fast-math.
+Each function entry lists the overloads, accepted types and input domain. A `constexpr` call can be evaluated at compile time when its arguments, execution path and standard library permit it. Some inputs with defined run-time results cannot be used in constant expressions.
+
+Floating-point results assume IEEE 754 arithmetic, round-to-nearest with ties to even, gradual underflow and disabled traps. Preserve subnormal inputs and results (disable DAZ and FTZ), signed zeros, infinities and NaNs. Avoid fast-math and optimizations that allow arbitrary reassociation. M3Lib leaves the calling thread’s floating-point modes unchanged. Operations may change status flags.
+
+For integer elements other than `bool`, M3Lib addition, subtraction, multiplication and negation retain the low `N` bits of the exact result, where `N` is the width of `T` including any sign bit. This also applies to dot, cross and matrix products. A representable final result is exact even when intermediate terms exceed the range of `T` and cancel. Negating the signed minimum leaves it unchanged. [`abs`](api/common.md#abs) returns the signed maximum for that input.
 
 Use the [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) as a formula reference. The tables here list the overloads M3Lib implements. For example, [`clamp`](api/common.md#clamp) takes scalar bounds, and [`mix`](api/common.md#mix) takes a scalar weight. M3Lib's input checks, tie rules and rounding can differ from shader operations. A documented NaN result specifies its category only. Its sign and payload may vary across builds.
 
 ### Choosing between ordinary and `try_` functions
 
-For a floating-point square matrix `m`, use [`inverse(m)`](api/matrix.md#inverse) if subsequent calculations can tolerate NaNs on failure. Use [`try_inverse(m)`](api/matrix.md#try_inverse) to skip an object or report why the operation failed.
+The ordinary form produces the result directly. Use the checked form, which returns `std::expected`, to detect failure or distinguish its causes. Each function specifies its success criteria. On success, use the result directly.
 
-A `try_` function performs the full operation and returns a `std::expected`. Use the result directly on success or read `.error()` on failure. [`try_divide_into`](api/division.md#try_divide_into) writes to its output only when every quotient is valid. On failure the output stays unchanged.
-
-The available forms depend on the input type. For example, [integer division](api/division.md) offers only the `try_` form.
+| Operation | Ordinary form | Checked form |
+| --- | --- | --- |
+| [Integer division](api/division.md#division-operators) | Computes each quotient independently. Zero and the signed maximum can be valid quotients or substitutes. | [`try_divide`](api/division.md#try_divide) and [`try_component_divide`](api/division.md#try_component_divide) report the cause and position of the first error. |
+| Integer division into a vector | [`divide_into`](api/division.md#add_into-subtract_into-multiply_into-divide_into) writes every component, including substitutes. | [`try_divide_into`](api/division.md#try_divide_into) writes only if every quotient is valid. |
+| Floating-point square matrix inversion | [`inverse`](api/matrix.md#inverse) returns a matrix of NaNs on failure. | [`try_inverse`](api/matrix.md#try_inverse) returns a verified approximate inverse or an [`InverseError`](#inverseerror). |
 
 ## Errors
 
@@ -268,7 +274,7 @@ Exported by module `m3` · Namespace `m3`
 
 ### InverseError
 
-[`try_inverse`](api/matrix.md#try_inverse) reports one of the following errors on failure.
+On failure, [`try_inverse`](api/matrix.md#try_inverse) returns one of the following [`InverseError`](api/matrix.md#inverseerror) values.
 
 | Error | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
@@ -276,13 +282,13 @@ Exported by module `m3` · Namespace `m3`
 | `InverseError::singular` | The stored matrix has no inverse | Zero scale along an axis | Check the scale or skip the object |
 | `InverseError::result_overflow` | An entry of the exact inverse rounds to infinity | Very small scale | Use a type with a wider exponent range |
 | `InverseError::numerical_failure` | Computation or classification was inconclusive | Exponents may span too wide a range | Change units or precision |
-| `InverseError::unreliable_result` | The candidate failed verification | Rounding may have reduced its rank | Discard the result or increase precision |
+| `InverseError::unreliable_result` | The candidate failed a quality or rank check | Rounding may have reduced its rank | Increase component precision or skip the operation |
 
 ### DivideError
 
 [`try_divide`](api/division.md#try_divide) · [`try_component_divide`](api/division.md#try_component_divide) · [`try_divide_into`](api/division.md#try_divide_into)
 
-In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifies the cause and `component` gives the zero-based index of the first failing component. For matrices the index is `column * R + row`.
+In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifies the cause and `component` gives the zero-based index of the first failing component. Matrix division visits entries in column-major order. The index is `column * R + row`, where `R` is the row count.
 
 | Reason | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
@@ -291,7 +297,7 @@ In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifie
 
 ### RotationError
 
-[`try_normalize`](api/rotation.md#try_normalize) and [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) report the following errors.
+[`try_normalize`](api/rotation.md#try_normalize) and [`try_quat_from_axis_angle`](api/rotation.md#try_quat_from_axis_angle) report failures through [`RotationError`](api/rotation.md#rotationerror).
 
 | Error | Meaning | Common cause | Suggested action |
 | --- | --- | --- | --- |
@@ -301,8 +307,8 @@ In [`DivideError`](api/division.md#divideerror-dividereason), `reason` identifie
 
 ### Error handling
 
-- Test a named `std::expected` result before dereferencing it. Keep it alive while borrowing a pointer or span from its value. Use `error()` only on failure.
-- Invalid indices, typed null pointers, reversed `clamp` bounds and signed-minimum negation or `abs` call `std::abort`. Validate external input before calling.
+- Check `std::expected` for success. On success, dereference it to obtain the result or, for [`try_divide_into`](api/division.md#try_divide_into), read `out`. On failure, use `error()` to get the cause. Keep the result alive while using a pointer or view into it.
+- An out-of-range vector or matrix index calls `std::abort`. Check external indices before use.
 - When formatting a [vector](api/vector.md#stdformatter), [matrix](api/matrix.md#stdformatter) or [quaternion](api/rotation.md#stdformatter) with a runtime format string, handle `std::format_error` from the standard library at the call site. The library does not promise a complete build with exceptions disabled.
 
 ## Synopsis

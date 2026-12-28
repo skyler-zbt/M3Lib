@@ -57,13 +57,13 @@ Exported by module `m3.math` · Namespace `m3`
 | Name | Description |
 | --- | --- |
 | [`step`](#step) | Threshold function |
-| [`smoothstep`](#smoothstep) | Cubic interpolation between two edges |
+| [`smoothstep`](#smoothstep) | Cubic interpolation from a start value to an end value |
 
 ## Overloads and domains
 
 Overload (1) operates on scalars. The vector overloads apply it independently to each of the `L` components (`1 ≤ L ≤ 4`). All vector arguments have the same element type `T`, dimension `L` and qualifier `Q`. A scalar argument of type `T` applies to every component. For example, use `0.5f` with `vec3` so both arguments deduce `float`.
 
-`c_Arithmetic` accepts unqualified arithmetic types, including `bool`. `c_FloatingPoint` requires a floating-point type. The descriptions assume finite floating-point inputs. Each precondition applies to every component.
+`c_Arithmetic` accepts unqualified arithmetic types, including `bool`. `c_FloatingPoint` requires a floating-point type. NaN propagates to the affected component. A NaN scalar argument therefore affects the entire result.
 
 ## Synopsis
 
@@ -85,11 +85,11 @@ constexpr Vec<L, T, Q> mix(const Vec<L, T, Q>& x,
 | `x`, `y` | Endpoints. |
 | `a` | Scalar weight of `y`. |
 
-**Return value** `x * (1 - a) + y * a`, evaluated in the element type for floating-point inputs. Equal finite endpoints retain their value for any finite weight. A weight outside `[0, 1]` extrapolates. Keep the intermediate values in range for unequal endpoints.
+**Return value** `x * (1 - a) + y * a`, evaluated in the element type for floating-point inputs. Equal finite endpoints retain their value for any finite weight. A weight outside `[0, 1]` extrapolates. For unequal floating-point endpoints, keep intermediate values in range.
 
-**Notes** For endpoints of opposite signed zeros, the result preserves the sign of `x` even at weight `1`.
+**Notes** If the endpoints are opposite signed zeros, any finite weight, including `1`, preserves the sign of `x`.
 
-For integers the weight also has type `T`. The calculation uses unsigned intermediates and converts the result back to `T`. Use a floating-point element type for fractional weights.
+For non-Boolean integers the weight also has type `T` and the result follows the [integer arithmetic rules](../API.md#numerical-domains). For `bool`, `false` selects `x` and `true` selects `y`. Use a floating-point element type for fractional weights.
 
 ### lerp
 
@@ -102,28 +102,28 @@ constexpr Vec<L, T, Q> lerp(const Vec<L, T, Q>& x,
                             const Vec<L, T, Q>& y, T a) noexcept;  // (2)
 ```
 
-[`mix(x, y, a)`](#mix). Both names have the same overloads and the same guarantees for equal endpoints and extrapolation.
+**Return value** Equivalent to [`mix(x, y, a)`](#mix), including the rules for equal endpoints and extrapolation.
+
+**Notes** Even with `a` in `[0, 1]`, floating-point rounding can place the result slightly outside the closed interval between the endpoints.
 
 ### clamp
 
 ```cpp
 template <c_Arithmetic T>
-constexpr T clamp(T x, T min_value, T max_value) noexcept;  // (1)
+constexpr T clamp(T x, T bound0, T bound1) noexcept;  // (1)
 
 template <int L, c_Arithmetic T, Qualifier Q>
-constexpr Vec<L, T, Q> clamp(const Vec<L, T, Q>& x, T min_value, T max_value) noexcept;  // (2)
+constexpr Vec<L, T, Q> clamp(const Vec<L, T, Q>& x, T bound0, T bound1) noexcept;  // (2)
 ```
 
 | Parameter | Description |
 | --- | --- |
 | `x` | Input scalar or vector. |
-| `min_value`, `max_value` | Scalar lower and upper bounds. They may be equal. |
+| `bound0`, `bound1` | Scalar bounds in either order. They may be equal or infinite. |
 
-**Return value** `min_value` if `x < min_value`, `max_value` if `x > max_value`, and `x` otherwise. Both bounds are scalars.
+**Return value** The lower bound if `x` lies below the interval, the upper bound if `x` lies above it, and `x` otherwise. A NaN in any argument yields NaN.
 
-**Error handling** Equal bounds are valid. If `min_value > max_value`, both overloads call `std::abort()`.
-
-**Notes** Ties with a bound preserve the sign of an input zero. For example, `clamp(-0.f, 0.f, 1.f)` returns negative zero. Composing M3Lib's `min` and `max` can give positive zero because both select the second operand on ties.
+**Notes** If the bounds are opposite signed zeros, negative zero is the lower bound and positive zero the upper bound. An input zero equal to a bound keeps its sign. For example, `clamp(-0.f, 1.f, 0.f)` returns negative zero.
 
 [Example · Clamping a blend weight](#clamping-a-blend-weight)
 
@@ -137,9 +137,9 @@ template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> abs(const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
-`-x` if `x < 0`, otherwise `x`. This preserves floating-point negative zero.
+The magnitude of `x`. Both floating-point zeros give positive zero, and both infinities give positive infinity.
 
-**Error handling** The magnitude must be representable in `T`. A signed integer equal to `std::numeric_limits<T>::lowest()` in any component causes a call to `std::abort()`.
+**Notes** For the signed minimum `std::numeric_limits<T>::lowest()`, the magnitude exceeds the range of `T`. `abs` saturates to `std::numeric_limits<T>::max()`. [Vector negation](vector.md#operators) leaves that component unchanged.
 
 ### sign
 
@@ -151,7 +151,7 @@ template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> sign(const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
-`-1` for a negative `x`, `0` for either zero and `1` for a positive `x`, all of type `T`. Unsigned inputs can yield only `0` or `1`.
+`-1` for a negative `x`, `0` for either zero and `1` for a positive `x`, all of type `T`. NaN yields NaN. Unsigned inputs can yield only `0` or `1`.
 
 ### floor
 
@@ -187,7 +187,7 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> fract(const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
-`x - std::floor(x)`. For example, `fract(-1.25)` is `0.75`. For negative values very close to zero, rounding can produce `1`.
+`x - std::floor(x)`. For example, `fract(-1.25)` is `0.75`. For negative values very close to zero, rounding can produce `1`. Non-finite inputs yield NaN.
 
 ### mod
 
@@ -206,11 +206,11 @@ constexpr Vec<L, T, Q> mod(const Vec<L, T, Q>& x, T y) noexcept;  // (3)
 | Parameter | Description |
 | --- | --- |
 | `x` | Dividend. |
-| `y` | Nonzero divisor. Overload (2) uses corresponding components. Overload (3) uses one divisor for all components. |
+| `y` | Divisor. Overload (2) uses corresponding components. Overload (3) uses one divisor for all components. |
 
-**Return value** The floating-point remainder based on the floored quotient, `x - y * floor(x / y)`. In exact arithmetic a nonzero remainder has the sign of `y`.
+**Return value** A zero divisor or a non-finite operand gives NaN. Otherwise the result is the floating-point remainder based on the floored quotient, `x - y * floor(x / y)`. In exact arithmetic a nonzero remainder has the sign of `y`.
 
-**Notes** Rounding may change the value or even the sign of the remainder. In binary32 with round-to-nearest and gradual underflow, `mod(33554432.f, 3.f)` gives `0.f` and `mod(-0x1p-149f, 4.f)` gives `-0x1p-149f`.
+**Notes** Rounding may change the value or even the sign of the remainder. For binary32 under the [assumed floating-point environment](../API.md#numerical-domains), `mod(33554432.f, 3.f)` gives `0.f` and `mod(-0x1p-149f, 4.f)` gives `-0x1p-149f`.
 
 Near overflow of the quotient or product, the result can differ from direct evaluation. Here `M` is the largest finite `float`.
 
@@ -235,7 +235,7 @@ template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> min(const Vec<L, T, Q>& x, T y) noexcept;  // (3)
 ```
 
-`x` if `x < y`, otherwise `y`. A tie selects the second argument, including for signed zeros. Overload (3) compares every component with the same `y`.
+**Return value** The smaller value. A NaN in either argument yields NaN. Opposite signed zeros give negative zero in either order. Overload (3) compares every component with the same `y`.
 
 ### max
 
@@ -251,7 +251,7 @@ template <int L, c_Arithmetic T, Qualifier Q>
 constexpr Vec<L, T, Q> max(const Vec<L, T, Q>& x, T y) noexcept;  // (3)
 ```
 
-`x` if `x > y`, otherwise `y`. A tie selects the second argument, including for signed zeros. Overload (3) compares every component with the same `y`.
+**Return value** The larger value. A NaN in either argument yields NaN. Opposite signed zeros give positive zero in either order. Overload (3) compares every component with the same `y`.
 
 ### step
 
@@ -263,27 +263,27 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> step(T edge, const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
-`T{0}` if `x < edge`, otherwise `T{1}`. The scalar threshold comes first. At the threshold the result is `1`.
+`T{0}` if `x < edge` and `T{1}` if `x >= edge`. Infinities compare in the usual order. A NaN in either argument yields NaN.
 
 ### smoothstep
 
 ```cpp
 template <c_FloatingPoint T>
-constexpr T smoothstep(T edge0, T edge1, T x) noexcept;  // (1)
+constexpr T smoothstep(T start, T end, T x) noexcept;  // (1)
 
 template <int L, c_FloatingPoint T, Qualifier Q>
-constexpr Vec<L, T, Q> smoothstep(T edge0, T edge1,
+constexpr Vec<L, T, Q> smoothstep(T start, T end,
                                   const Vec<L, T, Q>& x) noexcept;  // (2)
 ```
 
 | Parameter | Description |
 | --- | --- |
-| `edge0`, `edge1` | Scalar edges of the transition interval. Requires `edge0 < edge1`. |
-| `x` | Input scalar or vector. |
+| `start`, `end` | Finite scalar endpoints. The transition falls as `x` increases if `start > end`. |
+| `x` | Input scalar or vector. Infinities are allowed. |
 
-**Return value** Returns `0` if `x <= edge0` and `1` if `x >= edge1`. Between the edges, returns `t * t * (3 - 2 * t)` with `t = (x - edge0) / (edge1 - edge0)`.
+**Return value** For distinct finite endpoints the result goes from `0` at `start` to `1` at `end` and stays at the corresponding value beyond either endpoint. Between them it is `t * t * (3 - 2 * t)` with `t = (x - start) / (end - start)`.
 
-**Notes** The result is unspecified for equal or reversed edges. For a falling curve use `1.f - m3::smoothstep(0.f, 1.f, x)`.
+Equal finite endpoints give [`step(start, x)`](#step). A NaN in any argument or an infinite endpoint gives NaN.
 
 [Example · Midpoint of a transition](#midpoint-of-a-transition)
 
@@ -295,7 +295,8 @@ constexpr Vec<L, T, Q> smoothstep(T edge0, T edge1,
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 a{1.f, 2.f}, b{5.f, 6.f};
   const float t = 1.5f;
   const auto u = m3::lerp(a, b, t);
@@ -316,7 +317,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const auto r = m3::mod(m3::vec2{-5.f, 5.f}, m3::vec2{3.f, -3.f});
   std::println("{} {}", r[0], r[1]);
 }
@@ -334,10 +336,13 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const float x = 0.5f;
   std::println("{}", m3::step(0.5f, x));
   std::println("{}", m3::smoothstep(0.f, 1.f, x));
+  std::println("{}", m3::smoothstep(1.f, 0.f, m3::vec3{0.f, x, 1.f}));
+  std::println("{}", m3::smoothstep(x, x, x));
 }
 ```
 
@@ -346,6 +351,8 @@ int main() {
 ```text
 1
 0.5
+[1, 0.5, 0]
+1
 ```
 
 ## See also

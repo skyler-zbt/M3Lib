@@ -43,7 +43,7 @@ Exported by module `m3.vector` · Namespace `m3`
 | Name | Description |
 | --- | --- |
 | [`get`](#get) | Accesses a component by compile-time index |
-| [`operator+`](#operators) [`operator-`](#operators) [`operator*`](#operators) [`operator/`](#operators) | Performs component-wise arithmetic, with division for floating-point types only |
+| [`operator+`](#operators) [`operator-`](#operators) [`operator*`](#operators) [`operator/`](#operators) | Performs component-wise arithmetic. Division excludes `bool`. |
 | [`operator+=`](#operators) [`operator-=`](#operators) [`operator*=`](#operators) [`operator/=`](#operators) | Stores the result in the left operand |
 | [`operator==`](#operators) [`operator!=`](#operators) | Compares two vectors for equality |
 
@@ -64,7 +64,7 @@ Available through `m3.vector` · Namespace `std`
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q = Qualifier::aligned_none>
-  requires c_ValidVecDimension<L>
+requires c_ValidVecDimension<L>
 class Vec;
 ```
 
@@ -107,7 +107,8 @@ constexpr Vec(const T& x, const T& y) noexcept;                  // (3)
 constexpr Vec(const T& x, const T& y, const T& z) noexcept;      // (4)
 constexpr Vec(const T& x, const T& y, const T& z,
               const T& w) noexcept;                             // (5)
-template <class P> constexpr explicit Vec(P&& ptr) noexcept;      // (6)
+template <class P, class Size>
+constexpr explicit Vec(P&& ptr, Size count) noexcept;           // (6)
 template <std::size_t N>
 constexpr explicit Vec(const T (&values)[N]) noexcept;          // (7)
 template <class U, std::size_t N>
@@ -120,20 +121,23 @@ constexpr explicit Vec(std::span<U, N> values) noexcept;        // (8)
 
 (3)–(5) copy the arguments in order. The argument count must equal `L`.
 
-(6)–(8) copy the first `L` elements of one array. The source may be mutable or const. Extra elements are ignored.
+(6)–(8) copy up to `L` components in order and ignore extra elements. The source may be mutable or const.
 
 | Parameter | Description |
 | --- | --- |
 | `scalar` | Initial value for every component. |
 | `x`, `y`, `z`, `w` | Component values in order. |
-| `ptr` | Convertible to `const T*` and points to at least `L` readable elements. |
+| `ptr` | A pointer convertible to `const T*`, or `nullptr`. |
+| `count` | Number of available elements, of integer type other than `bool`. |
 | `values` | An array or span compatible with `const T[]` with static extent `N ≥ L`. |
 
-**Error handling** A null `T*` or `const T*` calls `std::abort`. The caller must ensure at least `L` readable elements remain.
+**Preconditions** In (6), if `ptr` is non-null and `count > 0`, `ptr` must point to at least `count` readable elements in the same array.
 
-**Notes** There is no conversion between vector dimensions or element types. For an external array of unknown bound, pass `&values[0]` only if the length is sufficient.
+**Effects** In (6), a null pointer or `count <= 0` gives a zero vector. A short input leaves trailing components zero. For example, `m3::vec3{p, 2}` copies `p[0]` and `p[1]` from a non-null `float*` and sets the last component to zero.
 
-A single `bool*` or `const bool*` denotes the start of a buffer. The scalar overload rejects mismatched raw pointers, member pointers and the literal `nullptr`. Overloads (3)–(5) reject direct pointer and array arguments. For a truth value, pass `ptr != nullptr` explicitly. These checks do not cover user-defined conversions from class types.
+**Notes** A pointer requires an explicit element count. For a dynamic span `s`, pass `s.data(), s.size()`. Pass an array or fixed-extent span directly to (7) or (8). An unknown array bound or insufficient static extent is a compile-time error.
+
+There is no conversion between vector dimensions or element types. For `bool`, scalar and component overloads reject direct pointer arguments. Use `ptr != nullptr` for a truth value or `ptr, count` to copy Boolean elements. These checks do not cover user-defined conversions.
 
 ### Element access
 
@@ -190,11 +194,11 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 | `-v` | Negates each component | `V` |
 | `v + u`, `v - u`, `v * u` | Component-wise arithmetic | `V` |
 | `v + t`, `t + v`, `v - t`, `t - v`, `v * t`, `t * v` | Broadcast `t` of type `T` | `V` |
-| `v / u`, `v / t` | Floating-point division | `V` |
-| `+=`, `-=`, `*=`, `/=` | Update `v` with a vector or scalar right operand. `/=` requires floating point. | `V&` |
+| `v / u`, `v / t` | [Component-wise division](division.md#division-operators) for `T` other than `bool` | `V` |
+| `+=`, `-=`, `*=`, `/=` | Update `v` with a vector or scalar right operand. `/=` excludes `bool`. | `V&` |
 | `v == u`, `v != u` | All components equal, or its negation | `bool` |
 
-**Notes** Keep each signed component sum, difference and product representable in `T`, including each step of a chained expression. Signed overflow in addition or subtraction can cause undefined behavior. Do not rely on wraparound. Negating the signed minimum calls `std::abort`. Use [checked division](division.md#try_divide) for integers and [dot](geometry.md#dot) for the inner product.
+**Notes** For [non-Boolean integers](../API.md#numerical-domains), addition, subtraction, multiplication and negation wrap. `-v` equals `V{} - v` even when a component is the signed minimum. Use [`try_divide`](division.md#try_divide) to detect integer division errors and [`dot`](geometry.md#dot) for the inner product.
 
 For Boolean vectors, converting each arithmetic result back to `bool` makes `+`, `-` and `*` behave like OR, XOR and AND respectively. Unary `-` leaves a Boolean component unchanged.
 
@@ -214,7 +218,7 @@ If `std::formattable<T, char>` holds, `std::formatter<V, char>` inherits from `s
 | `"{::.2f}"` | Prints each floating-point component with two digits after the decimal point. |
 | `"{::x}"` | Prints each integer component in lowercase hexadecimal. |
 
-**Errors** An invalid specification such as `"{:x}"` for an `ivec3` fails compile-time format checking. When parsing a runtime format string, the standard library throws `std::format_error` for the caller to handle.
+**Error handling** An invalid specification such as `"{:x}"` for an `ivec3` fails compile-time format checking. At run time, the standard library throws [`std::format_error`](../API.md#error-handling) for an invalid format string.
 
 [Example](#example)
 
@@ -224,7 +228,8 @@ If `std::formattable<T, char>` holds, `std::formatter<V, char>` inherits from `s
 import std;
 import m3.vector;
 
-int main() {
+int main()
+{
   const m3::ivec3 position{7, 8, 9};
   const m3::vec3 velocity{1.f, 1.25f, 2.5f};
   std::println("position = {}", position);

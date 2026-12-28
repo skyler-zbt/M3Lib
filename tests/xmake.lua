@@ -60,15 +60,9 @@ for _, name in ipairs({"matrix", "geometry", "transcendental", "inverse"}) do
 end
 
 regression("arithmetic", "glm")
-    add_tests("matrix-negate-min", {group = "guards", runargs = {"--matrix-negate-min"}})
-
 regression("common_math", "glm")
-    for _, policy in ipairs({"scalar-clamp-reversed", "vector-clamp-reversed", "scalar-abs-min", "vector-abs-min"}) do
-        add_tests(policy, {group = "guards", runargs = {"--" .. policy}})
-    end
-
 regression("division_output", "glm")
-    for _, policy in ipairs({"vector-null", "matrix-null", "vector-bounds", "matrix-column-bounds", "matrix-row-bounds", "vector-negate-min"}) do
+    for _, policy in ipairs({"vector-bounds", "matrix-column-bounds", "matrix-row-bounds"}) do
         add_tests("policy-" .. policy, {group = "guards", runargs = {"--policy", policy}})
     end
 

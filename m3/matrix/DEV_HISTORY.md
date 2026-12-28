@@ -42,7 +42,7 @@ Arrays of unknown bound were also excluded from construction. This prevents an a
 
 ### 2026-12-17 · Reject mismatched pointers as Boolean diagonals
 
-A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. `MatrixBase` began rejecting incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remain valid inputs. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
+A non-null `int*` could convert to `true` and initialize a Boolean identity matrix. `MatrixBase` began rejecting incompatible raw pointers and member pointers in this overload set. Boolean buffers, Boolean scalars and `{0}` remained valid inputs at the time. See the [constructor tests](../../tests/regression/test_arithmetic.cpp).
 
 ### 2026-12-19 · Move matrix construction and access into Mat
 
@@ -53,3 +53,11 @@ A non-null `int*` could convert to `true` and initialize a Boolean identity matr
 The [`m3.matrix:std_support` partition](std_support.cppm) imports [`m3.matrix:mat`](mat.cppm) and uses a non-exported import of `m3.vector` to reuse the [vector formatter](../vector/std_support.cppm). The [matrix example](../../docs/api/matrix.md#exporting-a-matrix-in-column-major-order) shows how to bind and format a column with only `std` and `m3.matrix` imported.
 
 The matrix formatter passes a read-only span of column vectors to `std::range_formatter`. The `cols` prefix identifies the column order in output such as `cols[[1, 2], [3, 4]]`. Alignment padding never appears in the output.
+
+With MSVC 19.52, the [independent import test](../../tests/DEV_HISTORY.md#2026-12-27--msvc-compilation-failure-when-importing-the-matrix-module-alone) failed to compile when it queried the column vector's tuple traits.
+
+### 2026-12-28 · Count input elements and enable integer division
+
+In [`Mat{ptr, count}`](mat.cppm), `count` gives the number of readable scalars. The constructor copies up to `C * R` elements in column-major order, skipping alignment padding. It fills the unused part of the last column and any missing columns with zeros. A null pointer or a nonpositive count yields a zero matrix.
+
+[Matrix operators](mat_operators.cppm) now support scalar `/` and `/=` and element-wise `component_divide` for non-Boolean integers. Matrix-by-matrix `/` remains unavailable. The [checked component quotient](../../docs/api/division.md#try_component_divide) reports the first error at index `column * R + row`. Compound addition and subtraction now use the same low-bit arithmetic as their value-returning forms.

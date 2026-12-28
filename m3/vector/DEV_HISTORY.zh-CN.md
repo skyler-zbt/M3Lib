@@ -1,6 +1,6 @@
 # 向量开发历史
 
-[English](DEV_HISTORY.md) · [项目开发历史](../../docs/DEV_HISTORY.zh-CN.md) · [类型、访问与生命周期](../../docs/api/types.zh-CN.md) · [向量运算](../../docs/api/vector.zh-CN.md)
+[English](DEV_HISTORY.md) · [项目开发历史](../../docs/DEV_HISTORY.zh-CN.md) · [类型要求与对齐](../../docs/api/types.zh-CN.md) · [向量](../../docs/api/vector.zh-CN.md)
 
 ## 主要变更
 
@@ -40,11 +40,11 @@
 
 ### 2026-12-10 · 拒绝长度未知的数组
 
-由于无法在编译期检查长度，[构造函数](vec.cppm)显式拒绝长度未知的数组。使用指针重载时，调用方仍须保证至少有 `L` 个元素可读。
+由于无法在编译期检查长度，[构造函数](vec.cppm)开始拒绝长度未知的数组。当时的单指针重载要求至少有 `L` 个元素可读。后来引入的[带长度构造](#2026-12-28--指针构造增加长度并开放整数除法)允许传入更短的缓冲区。
 
 ### 2026-12-17 · 禁止将指针用作布尔分量
 
-如果指针不匹配缓冲区重载，标量重载原先可能把非空指针转换为 `true`。[单参数构造函数](vec.cppm)现已禁止将不兼容的原始指针和成员指针用作布尔值，同时保留了 `bool*` 和 `const bool*` 的缓冲区用法，以及 `{0}` 的标量用法。逐分量构造函数也拒绝直接传入指针或数组作为布尔分量。检查仅针对实参类型，不涵盖用户自定义转换。详见[构造函数测试](../../tests/regression/test_arithmetic.cpp)。
+如果指针不匹配缓冲区重载，标量重载原先可能把非空指针转换为 `true`。[单参数构造函数](vec.cppm)开始拒绝将不兼容的原始指针和成员指针用作布尔值。当时仍可将 `bool*` 和 `const bool*` 用作缓冲区，将 `{0}` 用作标量。逐分量构造函数也拒绝直接传入指针或数组作为布尔分量。检查仅针对实参类型，不涵盖用户自定义转换。详见[构造函数测试](../../tests/regression/test_arithmetic.cpp)。
 
 ### 2026-12-19 · 将向量构造和访问移入 Vec
 
@@ -55,3 +55,9 @@
 [`m3.vector:std_support` 分区](std_support.cppm)集中定义 `std::tuple_size`、`std::tuple_element` 和 `std::formatter` 的特化。它导入原有的 [`m3.vector:vec` 分区](vec.cppm)，`Vec` 和 `m3::get` 的各个重载仍在后者定义。
 
 向量格式化器将 `L` 个分量以只读 `span` 传给 `std::range_formatter`。标准库解析整个向量和各分量的格式说明，遇到无效的运行期格式时抛出 `std::format_error`。数值向量的默认输出保持不变，`char` 分量默认带引号。详见[格式示例](../../docs/api/vector.zh-CN.md#stdformatter)。
+
+### 2026-12-28 · 指针构造增加长度并开放整数除法
+
+[`Vec`](vec.cppm) 将 `Vec{ptr}` 改为 `Vec{ptr, count}`，最多复制 `L` 个可读元素，其余分量补零。指针为空或个数非正时得到零向量。[指针约束](../detail/constraints.cppm)排除布尔计数，数组仍由编译期检查长度的重载处理。
+
+[除法运算符](operators.cppm)和 `divide_into` 开放给非布尔整数。例如，`ivec3{8, 6, 9} / ivec3{2, 0, 3}` 得到 `[4, 0, 3]`。普通写回允许输出与任一输入为同一对象。[`try_divide_into`](../../docs/api/division.zh-CN.md#try_divide_into) 失败时报告首个出错分量，输出保持不变。

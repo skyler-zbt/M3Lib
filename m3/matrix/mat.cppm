@@ -33,28 +33,29 @@ public:
     }
   }
 
-  /// @brief Copies C * R column-major elements into the object.
-  /// @pre ptr points to at least C * R elements of one scalar array.
-  /// @note A null pointer calls std::abort. The length is unchecked.
-  template <typename P>
-  requires(std::is_pointer_v<std::remove_cvref_t<P>> && std::convertible_to<P, const T *>)
-  constexpr explicit Mat(P &&ptr) noexcept
+  /// @brief Copies up to C * R elements in column-major order and zero-fills the remainder.
+  /// @pre A non-null ptr with a positive count describes a readable range of count elements.
+  /// @note A null pointer or a nonpositive count gives a zero matrix.
+  template <typename P, typename Size>
+  requires detail::c_CountedPointer<P, Size, T>
+  constexpr explicit Mat(P &&ptr, Size count) noexcept
   {
-    if (ptr == nullptr) [[unlikely]]
-      std::abort();
-    for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-      std::copy_n(ptr + c * R, R, m_storage.m_columns[c].value_ptr());
+    const T *data = ptr;
+    if (data == nullptr || count <= 0)
+      return;
+    const std::size_t n = count < C * R ? static_cast<std::size_t>(count) : C * R;
+    for (std::size_t i = 0; i < n; ++i)
+      m_storage.m_columns[i / R][i % R] = data[i];
   }
 
-  /// @brief Prevents a mismatched pointer from selecting the bool constructor.
+  /// @brief Prevents an uncounted pointer from selecting the bool constructor.
   template <typename P>
-  requires(std::same_as<T, bool> && detail::c_PointerArgument<P> &&
-           !std::convertible_to<P, const T *>)
+  requires(std::same_as<T, bool> && detail::c_PointerArgument<P>)
   explicit Mat(P &&) = delete;
 
   template <std::size_t N>
   requires(N >= C * R)
-  constexpr explicit Mat(const T (&values)[N]) noexcept : Mat(std::data(values))
+  constexpr explicit Mat(const T (&values)[N]) noexcept : Mat(std::data(values), N)
   {
   }
 
@@ -68,7 +69,7 @@ public:
 
   template <typename U, std::size_t N>
   requires(N != std::dynamic_extent && N >= C * R && std::convertible_to<U (*)[], const T (*)[]>)
-  constexpr explicit Mat(std::span<U, N> values) noexcept : Mat(values.data())
+  constexpr explicit Mat(std::span<U, N> values) noexcept : Mat(values.data(), N)
   {
   }
 

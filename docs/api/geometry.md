@@ -60,7 +60,7 @@ constexpr T dot(const Vec<L, T, Q>& a, const Vec<L, T, Q>& b) noexcept;
 
 The sum of `a[i] * b[i]` over all components, as a scalar of type `T`. With `bool` elements the result indicates whether any position is `true` in both arguments.
 
-**Notes** For signed integers, the exact final sum must fit `T`. The products and partial sums may exceed that range and cancel. Integer arithmetic uses unsigned intermediates and converts the sum back to `T`.
+**Notes** For integers other than `bool`, the result follows the [integer arithmetic rules](../API.md#numerical-domains). Products and partial sums may exceed the range of `T` and cancel. For example, if `M` is the largest `int`, the dot product of `(M, 2, M)` and `(1, 1, -1)` is `2`.
 
 ### cross
 
@@ -72,7 +72,7 @@ constexpr Vec<3, T, Q> cross(const Vec<3, T, Q>& a,
 
 The right-handed cross product `a × b`. Its x component is `a[1] * b[2] - a[2] * b[1]`. Cyclically permute indices `0 → 1 → 2 → 0` for the y and z components. Reversing the arguments reverses the orientation.
 
-**Notes** For signed integers, each exact final component must fit `T`. For floating-point inputs, a pair of products that compare equal in `T` yields a zero component. Equal inputs give zero when the products fit. For nearly parallel vectors, small differences can round to zero.
+**Notes** Each non-Boolean integer component follows the same rule as [`dot`](#dot). For floating-point inputs, a pair of products that compare equal in `T` yields a zero component. Equal inputs give zero when the products fit. For nearly parallel vectors, small differences can round to zero.
 
 [Example · Face orientation](#face-orientation)
 
@@ -109,9 +109,9 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> normalize(const Vec<L, T, Q>& v) noexcept;
 ```
 
-A unit vector in the direction of `v`, up to rounding. A zero vector yields a zero vector. The input is unchanged.
+A unit vector in the direction of `v`, up to rounding. A zero vector yields a zero vector. If any component is NaN or infinite, all components of the result are NaN. The input is unchanged.
 
-**Notes** For finite nonzero inputs, the implementation can normalize a scaled copy even when the original length is too large for `T`. Preserving subnormal input components requires gradual underflow. Non-finite components are outside the supported domain.
+**Notes** A finite nonzero vector can be normalized even when its length exceeds the range of `T`. Preserving subnormal inputs requires [gradual underflow](../API.md#numerical-domains).
 
 [Example · Direction of displacement](#direction-of-displacement)
 
@@ -130,7 +130,7 @@ constexpr Vec<L, T, Q> reflect(const Vec<L, T, Q>& I,
 
 **Return value** The reflected vector `I - 2 * dot(N, I) * N`.
 
-**Notes** Floating-point rounding can differ from direct evaluation of the formula. For signed integers, the dot product and final components must fit in `T`. Use floating-point components for directions because `bool` cannot represent the factor `2`.
+**Notes** Floating-point rounding can differ from direct evaluation of the formula. Integer components other than `bool` follow the [integer arithmetic rules](../API.md#numerical-domains). Use floating-point components for directions because `bool` cannot represent the factor `2`.
 
 ### refract
 
@@ -140,7 +140,7 @@ constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
                                const Vec<L, T, Q>& N, T eta) noexcept;
 ```
 
-| Argument | Meaning |
+| Parameter | Description |
 | --- | --- |
 | `I` | Unit incident direction pointing toward the interface |
 | `N` | Unit normal pointing into the incident medium, with `dot(N, I) <= 0` |
@@ -165,7 +165,8 @@ constexpr Vec<L, T, Q> refract(const Vec<L, T, Q>& I,
 import std;
 import m3;
 
-int main() {
+int main()
+{
   constexpr m3::ivec3 u{2, 0, 0}, v{0, 3, 0};
   constexpr auto normal = m3::cross(u, v);
   std::println("{}", normal);
@@ -184,7 +185,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 a{1.f, 1.f}, b{4.f, 5.f};
   const auto u = m3::normalize(b - a);
   std::println("{:.1f} {:.1f}", m3::distance(a, b), m3::length(u));
@@ -205,7 +207,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 incident{0.8f, -0.6f}, normal{0.f, 1.f};
   const auto t = m3::refract(incident, normal, 1.5f);
   const auto r = m3::reflect(incident, normal);

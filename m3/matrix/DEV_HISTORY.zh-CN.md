@@ -42,7 +42,7 @@
 
 ### 2026-12-17 · 禁止用类型不匹配的指针初始化布尔矩阵的对角线
 
-此前，非空 `int*` 可能隐式转换为 `true`，进而构造出布尔单位矩阵。`MatrixBase` 开始拒绝类型不匹配的原始指针和成员指针。布尔数据缓冲区、布尔标量和 `{0}` 仍可用于构造。详见[构造测试](../../tests/regression/test_arithmetic.cpp)。
+此前，非空 `int*` 可能隐式转换为 `true`，进而构造出布尔单位矩阵。`MatrixBase` 开始拒绝类型不匹配的原始指针和成员指针。当时仍可用布尔数据缓冲区、布尔标量和 `{0}` 构造矩阵。详见[构造测试](../../tests/regression/test_arithmetic.cpp)。
 
 ### 2026-12-19 · 将矩阵构造和访问移入 Mat
 
@@ -53,3 +53,11 @@
 [`m3.matrix:std_support` 分区](std_support.cppm)导入 [`m3.matrix:mat`](mat.cppm)，并通过普通导入复用 `m3.vector` 的[向量格式化器](../vector/std_support.cppm)。`m3.matrix` 不重新导出 `m3.vector`。[矩阵示例](../../docs/api/matrix.zh-CN.md#按列导出矩阵)演示了如何只导入 `std` 和 `m3.matrix` 就能对列向量使用结构化绑定和格式化。
 
 矩阵格式化器将列向量组成的只读 `span` 传给 `std::range_formatter`。默认输出用 `cols` 前缀标明列顺序，如 `cols[[1, 2], [3, 4]]`。列间的对齐填充不会出现在输出中。
+
+在 MSVC 19.52 下，单独导入矩阵模块的测试在查询列向量的元组特征时编译失败。详见[独立导入测试](../../tests/DEV_HISTORY.zh-CN.md#2026-12-27--msvc-单独导入矩阵模块时的编译错误)。
+
+### 2026-12-28 · 按元素个数逐列复制并开放整数除法
+
+[`Mat{ptr, count}`](mat.cppm) 按列优先顺序读取标量，`count` 表示标量个数。构造函数通过各列复制至多 `C * R` 个元素，跳过对齐填充。最后一列未填满的部分和缺少的列均补零。指针为空或个数非正时得到零矩阵。
+
+[矩阵运算符](mat_operators.cppm)为非布尔整数开放了标量除法 `/`、`/=` 和逐元素除法 `component_divide`。两个矩阵之间仍不提供 `/`。[受检逐元素除法](../../docs/api/division.zh-CN.md#try_component_divide)按 `column * R + row` 报告首个错误的位置。复合加减与按值返回的加减共用低位保留规则。

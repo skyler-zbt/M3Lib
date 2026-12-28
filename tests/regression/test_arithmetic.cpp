@@ -78,13 +78,22 @@ static_assert(!std::constructible_from<m3::Vec<4, bool>, bool, bool, bool, bool 
 static_assert(!std::constructible_from<m3::Vec<2, bool>, int (&)[3], bool>);
 template <typename Owner>
 constexpr bool bool_inputs =
-  std::constructible_from<Owner, bool> && std::constructible_from<Owner, bool *> &&
-  std::constructible_from<Owner, const bool *&> && !std::constructible_from<Owner, int *> &&
+  std::constructible_from<Owner, bool> && !std::constructible_from<Owner, bool *> &&
+  !std::constructible_from<Owner, const bool *&> && std::constructible_from<Owner, bool *, int> &&
+  std::constructible_from<Owner, const bool *&, std::size_t> &&
+  !std::constructible_from<Owner, int *, int> && !std::constructible_from<Owner, int *> &&
   !std::constructible_from<Owner, void *&> &&
   !std::constructible_from<Owner, const float *const &> &&
   !std::constructible_from<Owner, volatile bool *> &&
   !std::constructible_from<Owner, bool Flag::*> && !std::constructible_from<Owner, void (*)()> &&
   !std::constructible_from<Owner, void (&)()> && !std::constructible_from<Owner, std::nullptr_t>;
+static_assert(!std::constructible_from<m3::vec3, float *>);
+static_assert(!std::constructible_from<m3::Mat3<float>, const float *>);
+static_assert(!std::constructible_from<m3::vec3, float (&)[2], int>);
+static_assert(!std::constructible_from<m3::Mat3<float>, float (&)[8], int>);
+static_assert(!std::constructible_from<m3::Vec<2, bool>, bool *, bool>);
+static_assert(!std::constructible_from<m3::Vec<2, bool>, bool *, float>);
+static_assert(bool_inputs<m3::Vec<2, bool>>);
 static_assert(bool_inputs<m3::Vec<3, bool>> && bool_inputs<m3::Mat2<bool>>);
 static_assert(m3::Vec<3, bool>{0} == m3::Vec<3, bool>{false});
 static_assert(m3::Mat2<bool>{0} == m3::Mat2<bool>{false});
@@ -96,14 +105,30 @@ constexpr bool bool_array_constructors()
 {
   const bool flags[]{false, true, true, false};
   const bool (&external_flags)[] = flags;
-  const m3::Vec<3, bool> vector{&external_flags[0]};
-  const m3::Mat2<bool> matrix{&external_flags[0]};
+  const m3::Vec<3, bool> vector{&external_flags[0], std::size(flags)};
+  const m3::Mat2<bool> matrix{&external_flags[0], std::size(flags)};
   return vector == m3::Vec<3, bool>{false, true, true} &&
          matrix.to_column_major_array() == std::array{false, true, true, false} &&
          vector == m3::Vec<3, bool>{flags} && matrix == m3::Mat2<bool>{flags};
 }
 
 static_assert(bool_array_constructors());
+
+constexpr bool short_buffers()
+{
+  const bool *flags = nullptr;
+  float *values = nullptr;
+  const bool flag[]{true};
+  const float point[]{3.f, 4.f};
+  const int column[]{1, 2, 3};
+  return m3::Vec<3, bool>{flags, 3} == m3::Vec<3, bool>{} &&
+         m3::Mat2<float>{values, 4} == m3::Mat2<float>{} &&
+         m3::Vec<2, bool>{std::data(flag), 1} == m3::Vec<2, bool>{true, false} &&
+         m3::vec3{std::data(point), 2} == m3::vec3{3.f, 4.f, 0.f} &&
+         m3::Mat2<int>{std::data(column), 3}.to_column_major_array() == std::array{1, 2, 3, 0};
+}
+
+static_assert(short_buffers());
 
 template <std::signed_integral T>
 constexpr bool signed_endpoints()
@@ -130,6 +155,55 @@ constexpr bool signed_endpoints()
 
 static_assert(signed_endpoints<signed char>() && signed_endpoints<short>());
 static_assert(signed_endpoints<int>() && signed_endpoints<long long>());
+
+template <typename V>
+constexpr bool negation_laws(const V &v)
+{
+  using T = typename V::value_type;
+  const V negated = -v;
+  V scaled = v;
+  return negated == V{} - v && negated == v * T{-1} && v + negated == V{} && -negated == v &&
+         (scaled *= T{-1}) == negated && (scaled += v) == V{};
+}
+
+template <Q Qualifier, std::signed_integral T>
+constexpr bool signed_overflow(T low, T high)
+{
+  using V = m3::Vec<2, T, Qualifier>;
+  using M = m3::Mat2<T, Qualifier>;
+  const V a{low, high}, b{high, low}, delta{T{-1}, T{1}};
+  if (a + delta != b || b - delta != a || high + V{T{1}} != V{low} || low - V{T{1}} != V{high} ||
+      a * a != V{T{0}, T{1}} || -a != V{low, static_cast<T>(-high)} || !negation_laws(a))
+    return false;
+  V v = a;
+  if ((v += delta) != b || (v -= delta) != a || (v *= v) != V{T{0}, T{1}})
+    return false;
+  M m, increment;
+  m[0] = a;
+  m[1] = delta;
+  increment[0] = delta;
+  if (!negation_laws(m) || (-m)[0] != -a || (m + increment)[0] != b || (m += increment)[0] != b ||
+      (m - increment)[0] != a || (m -= increment)[0] != a)
+    return false;
+  return (m += T{1})(0, 1) == low && (m -= T{1})[0] == a;
+}
+
+template <std::signed_integral T, Q Qualifier>
+void check_signed_overflow()
+{
+  using Limits = std::numeric_limits<T>;
+  static_assert(signed_overflow<Qualifier>(Limits::lowest(), Limits::max()));
+  const volatile T low = Limits::lowest(), high = Limits::max();
+  runner.truth(
+    signed_overflow<Qualifier>(low, high),
+    std::format("signed low bits and negation laws {}", test::case_type<T>(2, Qualifier)));
+  m3::Vec<1, T, Qualifier> v{T(low)};
+  m3::Mat2<T, Qualifier> m;
+  m(0, 0) = low;
+  v = -v;
+  m = -m;
+  runner.truth(v[0] == low && m(0, 0) == low && m(1, 1) == 0, "negate minimum in place");
+}
 
 constexpr bool structured_bindings()
 {
@@ -179,7 +253,17 @@ constexpr bool vector_constructors()
     values[i] = source[i];
   T *mutable_ptr = values;
   const T *const_ptr = values;
-  const V from_array{values}, from_mutable_ptr{mutable_ptr}, from_const_ptr{const_ptr};
+  const V from_array{values}, from_mutable_ptr{mutable_ptr, std::size(values)},
+    from_const_ptr{const_ptr, std::size(values)};
+  if (V{nullptr, 1} != zero || V{const_ptr + L, 0} != zero || V{mutable_ptr, -1} != zero)
+    return false;
+  for (std::size_t count = 0; count <= std::size(source); ++count)
+  {
+    const V partial{std::data(source), count};
+    for (std::size_t i = 0; i < L; ++i)
+      if (partial[i] != (i < count ? source[i] : T{0}))
+        return false;
+  }
   for (int i = 0; i < L; ++i)
   {
     if (zero[i] != T{0} || from_const_array[i] != source[i] || from_span[i] != source[i] ||
@@ -223,7 +307,17 @@ constexpr bool matrix_constructors()
     values[i] = source[i];
   T *mutable_ptr = values;
   const T *const_ptr = values;
-  const M from_array{values}, from_mutable_ptr{mutable_ptr}, from_const_ptr{const_ptr};
+  const M from_array{values}, from_mutable_ptr{mutable_ptr, std::size(values)},
+    from_const_ptr{const_ptr, std::size(values)};
+  if (M{nullptr, 1} != zero || M{const_ptr + N * N, 0} != zero || M{mutable_ptr, -1} != zero)
+    return false;
+  for (std::size_t count = 0; count <= std::size(source); ++count)
+  {
+    const M partial{std::data(source), count};
+    for (std::size_t i = 0; i < N * N; ++i)
+      if (partial(i / N, i % N) != (i < count ? source[i] : T{0}))
+        return false;
+  }
   for (int c = 0; c < N; ++c)
   {
     for (int r = 0; r < N; ++r)
@@ -250,6 +344,7 @@ template <int L, typename T, Q Qualifier>
 void vectors()
 {
   static_assert(vector_constructors<L, T, Qualifier>());
+  runner.truth(vector_constructors<L, T, Qualifier>(), "counted V input and zero fill");
   using V = m3::Vec<L, T, Qualifier>;
   using G = test::GVec<L, T>;
   const T scalar{3};
@@ -338,21 +433,18 @@ void vectors()
     value = a;
     value *= value;
     runner.vector(value, ga * ga, "self *=");
-    if constexpr (std::floating_point<T>)
-    {
-      runner.vector(a / b, ga / gb, "vector / vector");
-      runner.vector(a / scalar, ga / scalar, "vector / scalar");
-      value = a;
-      value /= b;
-      runner.vector(value, ga / gb, "vector /= vector");
-      value = a;
-      value /= scalar;
-      runner.vector(value, ga / scalar, "vector /= scalar");
-      value = b;
-      value /= value;
-      runner.vector(value, gb / gb, "self /=");
-    }
-    else
+    runner.vector(a / b, ga / gb, "vector / vector");
+    runner.vector(a / scalar, ga / scalar, "vector / scalar");
+    value = a;
+    value /= b;
+    runner.vector(value, ga / gb, "vector /= vector");
+    value = a;
+    value /= scalar;
+    runner.vector(value, ga / scalar, "vector /= scalar");
+    value = b;
+    value /= value;
+    runner.vector(value, gb / gb, "self /=");
+    if constexpr (std::integral<T>)
     {
       runner.quotient(m3::try_divide(a, b), ga / gb, "checked vector / vector");
       runner.quotient(m3::try_divide(a, scalar), ga / scalar, "checked vector / scalar");
@@ -370,6 +462,7 @@ template <int N, typename T, Q Qualifier>
 void matrices()
 {
   static_assert(matrix_constructors<N, T, Qualifier>());
+  runner.truth(matrix_constructors<N, T, Qualifier>(), "counted M input and zero fill");
   using M = m3::Mat<N, N, T, Qualifier>;
   using G = test::GMat<N, T>;
   const T scalar{3};
@@ -448,21 +541,18 @@ void matrices()
     value = a;
     value -= value;
     runner.matrix(value, ga - ga, "matrix self -=");
-    if constexpr (std::floating_point<T>)
-    {
-      runner.matrix(
-        m3::component_divide(a, b),
-        test::component_divide(ga, gb),
-        "component matrix division");
-      runner.matrix(a / scalar, ga / scalar, "matrix / scalar");
-      value = a;
-      value /= scalar;
-      runner.matrix(value, ga / scalar, "matrix /= scalar");
-      value = b;
-      value = m3::component_divide(value, value);
-      runner.matrix(value, test::component_divide(gb, gb), "component self division assignment");
-    }
-    else
+    runner.matrix(
+      m3::component_divide(a, b),
+      test::component_divide(ga, gb),
+      "component matrix division");
+    runner.matrix(a / scalar, ga / scalar, "matrix / scalar");
+    value = a;
+    value /= scalar;
+    runner.matrix(value, ga / scalar, "matrix /= scalar");
+    value = b;
+    value = m3::component_divide(value, value);
+    runner.matrix(value, test::component_divide(gb, gb), "component self division assignment");
+    if constexpr (std::integral<T>)
     {
       runner.quotient(
         m3::try_component_divide(a, b),
@@ -552,6 +642,10 @@ template <Q Qualifier>
 void qualifier()
 {
   static_assert(alignof(m3::Quat<float, Qualifier>) == alignment<float, Qualifier>);
+  check_signed_overflow<signed char, Qualifier>();
+  check_signed_overflow<short, Qualifier>();
+  check_signed_overflow<int, Qualifier>();
+  check_signed_overflow<long long, Qualifier>();
   check_layouts<1, Qualifier>();
   check_layouts<2, Qualifier>();
   check_layouts<3, Qualifier>();
@@ -596,20 +690,11 @@ void check_formatting()
 
 } // namespace
 
-int main(int argc, char *argv[])
+int main(int argc, char *[])
 {
-  if (argc == 2 && std::string_view{argv[1]} == "--matrix-negate-min")
-    return test::expect_abort(
-      []
-      {
-        m3::Mat2<int> value;
-        value(0, 0) = std::numeric_limits<int>::lowest();
-        value = -value;
-        const volatile int observed = value(0, 0);
-        (void)observed;
-      });
   if (argc != 1)
     return 2;
+  runner.truth(short_buffers(), "null pointers and short buffers");
   check_formatting();
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();

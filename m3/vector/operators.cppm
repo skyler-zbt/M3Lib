@@ -38,7 +38,8 @@ constexpr Vec<L, T, Q> &multiply_into(
   return detail::apply_binary_into(out, a, b, detail::Mul{});
 }
 
-template <int L, c_FloatingPoint T, Qualifier Q>
+/// @brief Writes each quotient independently. Use try_divide_into to report integer errors.
+template <int L, detail::c_DivisionScalar T, Qualifier Q>
 constexpr Vec<L, T, Q> &divide_into(
   Vec<L, T, Q> &out,
   const Vec<L, T, Q> &a,
@@ -57,15 +58,10 @@ constexpr std::expected<Vec<L, T, Q>, DivideError> try_divide(
   Vec<L, T, Q> result;
   for (std::size_t i = 0; i < L; ++i)
   {
-    const T numerator = a[i], divisor = b[i];
-    if (divisor == 0)
-      return std::unexpected(DivideError{DivideReason::zero_divisor, i});
-    if constexpr (std::is_signed_v<T>)
-    {
-      if (numerator == std::numeric_limits<T>::min() && divisor == T{-1})
-        return std::unexpected(DivideError{DivideReason::quotient_out_of_range, i});
-    }
-    result[i] = static_cast<T>(numerator / divisor);
+    const auto quotient = detail::try_quotient(a[i], b[i]);
+    if (!quotient)
+      return std::unexpected(DivideError{quotient.error(), i});
+    result[i] = *quotient;
   }
   return result;
 }
@@ -116,7 +112,7 @@ constexpr Vec<L, T, Q> operator*(const Vec<L, T, Q> &a, const Vec<L, T, Q> &b) n
   return detail::apply_binary(a, b, detail::Mul{});
 }
 
-template <int L, c_FloatingPoint T, Qualifier Q>
+template <int L, detail::c_DivisionScalar T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexcept
 {
@@ -144,7 +140,7 @@ constexpr Vec<L, T, Q> operator*(T scalar, const Vec<L, T, Q> &a) noexcept
   return detail::apply_scalar_binary_left(scalar, a, detail::Mul{});
 }
 
-template <int L, c_FloatingPoint T, Qualifier Q>
+template <int L, detail::c_DivisionScalar T, Qualifier Q>
 [[nodiscard]]
 constexpr Vec<L, T, Q> operator/(const Vec<L, T, Q> &a, T scalar) noexcept
 {
@@ -197,7 +193,7 @@ constexpr Vec<L, T, Q> &operator*=(Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexc
   return multiply_into(a, a, b);
 }
 
-template <int L, c_FloatingPoint T, Qualifier Q>
+template <int L, detail::c_DivisionScalar T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexcept
 {
   return divide_into(a, a, b);
@@ -209,7 +205,7 @@ constexpr Vec<L, T, Q> &operator*=(Vec<L, T, Q> &a, T scalar) noexcept
   return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Mul{});
 }
 
-template <int L, c_FloatingPoint T, Qualifier Q>
+template <int L, detail::c_DivisionScalar T, Qualifier Q>
 constexpr Vec<L, T, Q> &operator/=(Vec<L, T, Q> &a, T scalar) noexcept
 {
   return detail::apply_scalar_binary_right_into(a, a, scalar, detail::Div{});

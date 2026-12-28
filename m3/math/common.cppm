@@ -25,13 +25,28 @@ constexpr T rounded_product(T a, T b) noexcept
   }
 }
 
+/// @brief Order the shared bounds once, treating negative zero as the lower zero.
 template <c_Arithmetic T>
-constexpr void check_clamp_bounds(T min_value, T max_value) noexcept
+constexpr bool order_bounds(T &a, T &b) noexcept
 {
-  if (min_value > max_value) [[unlikely]]
+  if constexpr (std::is_floating_point_v<T>)
   {
-    std::abort();
+    if (std::isnan(a) || std::isnan(b))
+      return false;
+    if (a == b && std::signbit(b))
+      std::swap(a, b);
   }
+  if (b < a)
+    std::swap(a, b);
+  return true;
+}
+
+/// @brief Clamp with ordered bounds, keeping the sample on ties or NaN.
+template <c_Arithmetic T>
+constexpr T clamp_ordered(T x, T low, T high) noexcept
+{
+  const T lower = x < low ? low : x;
+  return lower > high ? high : lower;
 }
 
 /// @brief Detect a potentially overflowing interval width before subtraction.
@@ -41,11 +56,30 @@ constexpr bool needs_half_scale(T low, T high) noexcept
   return low < T{0} && high >= std::numeric_limits<T>::max() + low;
 }
 
-/// @brief Evaluate the smoothstep cubic for a parameter in [0, 1].
+/// @brief Prepare the shared interval for scalar or per-component sampling.
+/// @pre Both endpoints are finite and distinct.
 template <c_FloatingPoint T>
-constexpr T smoothstep_curve(T t) noexcept
+constexpr auto smoothstep_curve(T start, T end) noexcept
 {
-  return t * t * (T{3} - T{2} * t);
+  const T low = std::min(start, end);
+  const T high = std::max(start, end);
+  const bool halve = needs_half_scale(low, high);
+  const T origin = halve ? start / T{2} : start;
+  const T width = (halve ? end / T{2} : end) - origin;
+  return [=](T x) noexcept
+  {
+    if consteval
+    {
+      // At runtime the polynomial propagates a NaN sample naturally.
+      if (std::isnan(x))
+        return x;
+    }
+    // Clamp before subtracting, even for the narrowest subnormal interval.
+    // A negative width avoids subtracting a near-one curve value from one.
+    const T sample = clamp_ordered(x, low, high);
+    const T t = ((halve ? sample / T{2} : sample) - origin) / width;
+    return t * t * (T{3} - T{2} * t);
+  };
 }
 
 } // namespace m3::detail
@@ -80,26 +114,25 @@ constexpr Vec<L, T, Q> mix(const Vec<L, T, Q> &x, const Vec<L, T, Q> &y, T a) no
     [a](T left, T right) noexcept { return m3::mix(left, right, a); });
 }
 
-/// @brief Clamps each input to the closed interval.
-/// @pre min_value <= max_value. Reversed bounds call std::abort.
+/// @brief Clamp to a closed interval with bounds in either order.
 template <c_Arithmetic T>
 [[nodiscard]]
-constexpr T clamp(T x, T min_value, T max_value) noexcept
+constexpr T clamp(T x, T bound0, T bound1) noexcept
 {
-  detail::check_clamp_bounds(min_value, max_value);
-  return std::clamp(x, min_value, max_value);
+  if (!detail::order_bounds(bound0, bound1))
+    return std::numeric_limits<T>::quiet_NaN();
+  return detail::clamp_ordered(x, bound0, bound1);
 }
 
-/// @brief Clamps each input to the closed interval.
-/// @pre min_value <= max_value. Reversed bounds call std::abort.
 template <int L, c_Arithmetic T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<L, T, Q> clamp(const Vec<L, T, Q> &x, T min_value, T max_value) noexcept
+constexpr Vec<L, T, Q> clamp(const Vec<L, T, Q> &x, T bound0, T bound1) noexcept
 {
-  detail::check_clamp_bounds(min_value, max_value);
+  if (!detail::order_bounds(bound0, bound1))
+    return Vec<L, T, Q>{std::numeric_limits<T>::quiet_NaN()};
   return detail::apply_unary(
     x,
-    [min_value, max_value](T value) noexcept { return std::clamp(value, min_value, max_value); });
+    [=](T value) noexcept { return detail::clamp_ordered(value, bound0, bound1); });
 }
 
 template <c_Arithmetic T>
@@ -120,8 +153,28 @@ template <c_Arithmetic T>
 [[nodiscard]]
 constexpr T abs(T x) noexcept
 {
-  // For signed integers the positive magnitude must be representable in T.
-  return x < T{0} ? detail::Neg{}(x) : x;
+  if constexpr (std::is_floating_point_v<T>)
+  {
+    if consteval
+    {
+      // Some standard libraries do not yet provide constexpr floating abs.
+      return x == T{0} ? T{0} : x < T{0} ? -x : x;
+    }
+    else
+    {
+      return std::abs(x);
+    }
+  }
+  else if constexpr (std::is_signed_v<T>)
+  {
+    if (x == std::numeric_limits<T>::lowest())
+      return std::numeric_limits<T>::max();
+    return x < T{0} ? -x : x;
+  }
+  else
+  {
+    return x;
+  }
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -135,6 +188,11 @@ template <c_Arithmetic T>
 [[nodiscard]]
 constexpr T sign(T x) noexcept
 {
+  if constexpr (std::is_floating_point_v<T>)
+  {
+    if (std::isnan(x))
+      return x;
+  }
   if (x > static_cast<T>(0))
     return static_cast<T>(1);
   if (x < static_cast<T>(0))
@@ -181,6 +239,8 @@ template <c_FloatingPoint T>
 [[nodiscard]]
 constexpr T fract(T x) noexcept
 {
+  if (!std::isfinite(x))
+    return std::numeric_limits<T>::quiet_NaN();
   return x - std::floor(x);
 }
 
@@ -195,6 +255,8 @@ template <c_FloatingPoint T>
 [[nodiscard]]
 constexpr T mod(T x, T y) noexcept
 {
+  if (!std::isfinite(x) || !std::isfinite(y) || y == T{0})
+    return std::numeric_limits<T>::quiet_NaN();
   const auto reduce = [x, y]
   {
     // fmod reduces the arguments without needing a representable quotient.
@@ -239,7 +301,14 @@ template <c_Arithmetic T>
 [[nodiscard]]
 constexpr T min(T x, T y) noexcept
 {
-  return x < y ? x : y;
+  // An unordered comparison selects y, so only x needs a NaN check.
+  const T ordered = x < y ? x : y;
+  if constexpr (std::is_floating_point_v<T>)
+  {
+    if (std::isnan(x) || (x == y && std::signbit(x)))
+      return x;
+  }
+  return ordered;
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -260,7 +329,13 @@ template <c_Arithmetic T>
 [[nodiscard]]
 constexpr T max(T x, T y) noexcept
 {
-  return x > y ? x : y;
+  const T ordered = x > y ? x : y;
+  if constexpr (std::is_floating_point_v<T>)
+  {
+    if (std::isnan(x) || (x == y && !std::signbit(x)))
+      return x;
+  }
+  return ordered;
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>
@@ -281,7 +356,9 @@ template <c_FloatingPoint T>
 [[nodiscard]]
 constexpr T step(T edge, T x) noexcept
 {
-  return x < edge ? static_cast<T>(0) : static_cast<T>(1);
+  if (std::isnan(edge) || std::isnan(x))
+    return std::numeric_limits<T>::quiet_NaN();
+  return x < edge ? T{0} : T{1};
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>
@@ -294,44 +371,28 @@ constexpr Vec<L, T, Q> step(T edge, const Vec<L, T, Q> &x) noexcept
     [](T threshold, T value) noexcept { return m3::step(threshold, value); });
 }
 
-/// @brief Interpolates smoothly from zero to one between the edges.
-/// @pre edge0 < edge1. The caller must enforce this ordering.
+/// @brief Transition from zero at start to one at end, in either direction.
+/// @note Equal finite endpoints select step. Non-finite endpoints return NaN.
 template <c_FloatingPoint T>
 [[nodiscard]]
-constexpr T smoothstep(T edge0, T edge1, T x) noexcept
+constexpr T smoothstep(T start, T end, T x) noexcept
 {
-  if (x <= edge0)
-    return T{0};
-  if (x >= edge1)
-    return T{1};
-  const auto t = detail::needs_half_scale(edge0, edge1)
-                   ? (x / T{2} - edge0 / T{2}) / (edge1 / T{2} - edge0 / T{2})
-                   : (x - edge0) / (edge1 - edge0);
-  return detail::smoothstep_curve(t);
+  if (!std::isfinite(start) || !std::isfinite(end))
+    return std::numeric_limits<T>::quiet_NaN();
+  if (start == end)
+    return m3::step(start, x);
+  return detail::smoothstep_curve(start, end)(x);
 }
 
-/// @brief Interpolates smoothly from zero to one between the edges.
-/// @pre edge0 < edge1. The caller must enforce this ordering.
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard]]
-constexpr Vec<L, T, Q> smoothstep(T edge0, T edge1, const Vec<L, T, Q> &x) noexcept
+constexpr Vec<L, T, Q> smoothstep(T start, T end, const Vec<L, T, Q> &x) noexcept
 {
-  // Check the shared interval once. Keep the scalar endpoint handling for
-  // exceptional widths and avoid passing unordered bounds to std::clamp.
-  if (!(edge0 < edge1) || detail::needs_half_scale(edge0, edge1)) [[unlikely]]
-  {
-    return detail::apply_unary(
-      x,
-      [edge0, edge1](T value) noexcept { return m3::smoothstep(edge0, edge1, value); });
-  }
-  const T width = edge1 - edge0;
-  return detail::apply_unary(
-    x,
-    [=](T value) noexcept
-    {
-      // Clamp before division to avoid overflow even for subnormal widths.
-      return detail::smoothstep_curve((std::clamp(value, edge0, edge1) - edge0) / width);
-    });
+  if (!std::isfinite(start) || !std::isfinite(end))
+    return Vec<L, T, Q>{std::numeric_limits<T>::quiet_NaN()};
+  if (start == end)
+    return m3::step(start, x);
+  return detail::apply_unary(x, detail::smoothstep_curve(start, end));
 }
 
 } // namespace m3

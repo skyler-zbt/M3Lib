@@ -35,3 +35,9 @@
 [`m3.quaternion` 主接口](quaternion.cppm)重新导出两个分区。[`m3.quaternion:quat`](quat.cppm) 定义 `Quat`、别名 `quat`、乘法和共轭运算。[`m3.quaternion:std_support`](std_support.cppm) 导入类型分区并定义 `std::formatter` 特化。
 
 四元数格式化器将 `to_xyzw()` 返回的数组传给 `std::range_formatter`，默认用 `xyzw` 前缀标明系数顺序。格式化时保留原始系数，便于直接检查非单位四元数。
+
+### 2026-12-28 · 核对大角度轴角构造的旋转结果
+
+在 `21a13f8` 上，用有效位数为 64 位的 `long double` 将正 X 轴绕正 Z 轴旋转 2⁶⁴ 弧度。Windows x64 上的 GCC 16.2.0 搭配 libstdc++、Clang 23.1.8 分别搭配 libc++ 和 libstdc++，在 Debug 和 Release 下调用 [`try_quat_from_axis_angle`](../../docs/api/rotation.zh-CN.md#try_quat_from_axis_angle) 均成功。四元数的平方范数与 1 相差约一个机器精度 ε。
+
+旋转结果的前两个分量约为 `(-0.949812, 0.312821)`，独立高精度参考值约为 `(-0.999722, 0.023599)`。直接计算半角的正弦和余弦也观察到相同的系数偏差。仅检查单位长度无法发现这类角度误差。

@@ -66,7 +66,7 @@
 
 `T` 须为浮点类型。重载 (1) 处理标量。重载 (2) 对每个分量做相同运算，并保留维数 `L`（`1 ≤ L ≤ 4`）、元素类型 `T` 和限定符 `Q`。调用 `pow` 和 `atan2` 时，传入两个同类型的标量或两个同类型的向量。
 
-以下说明假定输入有限。每个分量均须落在所述定义域内。输入超出定义域或结果超出 `T` 的范围时，M3Lib 不提供额外保证。数学错误的处理取决于底层标准库和浮点环境。只有实参和底层运算均允许时，`constexpr` 声明的函数才能在常量求值中使用。
+除另有说明外，以下说明假定输入有限。每个分量均须落在所述定义域内。输入超出定义域或结果超出 `T` 的范围时，M3Lib 不提供额外保证。数学错误的处理取决于底层标准库和浮点环境。只有实参和底层运算均允许时，`constexpr` 声明的函数才能在常量求值中使用。
 
 ## 概要
 
@@ -112,7 +112,7 @@ template <int L, c_FloatingPoint T, Qualifier Q>
 constexpr Vec<L, T, Q> inversesqrt(const Vec<L, T, Q>& v) noexcept;  // (2)
 ```
 
-对正数 `x`，返回 `T{1} / std::sqrt(x)`。输入零会导致除以零。若需要归一化可能为零的向量，请使用 [`normalize`](geometry.zh-CN.md#normalize)。
+对有限正数 `x`，返回 `T{1} / std::sqrt(x)`。正零和负零得到同号无穷，正无穷得到正零。负数和 NaN 得到 NaN。若需要归一化可能为零的向量，请使用 [`normalize`](geometry.zh-CN.md#normalize)。
 
 ### exp
 
@@ -290,7 +290,8 @@ constexpr Vec<L, T, Q> degrees(const Vec<L, T, Q>& v) noexcept;  // (2)
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 base{2.f, 4.f};
   const auto powers = m3::pow(base, m3::vec2{3.f, 2.f});
   const auto logs = m3::log2(powers);
@@ -310,7 +311,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::vec2 x{1.f, -1.f}, y{1.f, 1.f};
   const auto angles = m3::degrees(m3::atan2(y, x));
   const auto heights = m3::sin(m3::radians(angles));

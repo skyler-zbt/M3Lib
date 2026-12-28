@@ -14,15 +14,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = {
-    "test_arithmetic": {"arithmetic-matrix-negate-min": ["--matrix-negate-min"]},
-    "test_common_math": {
-        f"common-{name}": [f"--{name}"]
-        for name in ("scalar-clamp-reversed", "vector-clamp-reversed", "scalar-abs-min", "vector-abs-min")
-    },
     "test_division_output": {
         f"division-policy-{name}": ["--policy", name]
-        for name in ("vector-null", "matrix-null", "vector-bounds", "matrix-column-bounds",
-                     "matrix-row-bounds", "vector-negate-min")
+        for name in ("vector-bounds", "matrix-column-bounds", "matrix-row-bounds")
     },
 }
 

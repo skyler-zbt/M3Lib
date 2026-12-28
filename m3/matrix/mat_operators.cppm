@@ -16,12 +16,7 @@ constexpr Mat<C, R, T, Q> mat_hadamard(const Mat<C, R, T, Q> &a, const Mat<C, R,
 {
   Mat<C, R, T, Q> result;
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-  {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-    {
-      result(c, r) = Op{}(a(c, r), b(c, r));
-    }
-  }
+    apply_binary_into(result[c], a[c], b[c], Op{});
   return result;
 }
 
@@ -46,12 +41,7 @@ constexpr Mat<C, R, T, Q> mat_scalar_right(const Mat<C, R, T, Q> &a, T s)
 {
   Mat<C, R, T, Q> result;
   for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-  {
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-    {
-      result(c, r) = Op{}(a(c, r), s);
-    }
-  }
+    apply_scalar_binary_right_into(result[c], a[c], s, Op{});
   return result;
 }
 
@@ -119,7 +109,7 @@ constexpr Mat<C, R, T, Q> component_multiply(
   return detail::mat_hadamard<detail::Mul>(a, b);
 }
 
-template <int C, int R, c_FloatingPoint T, Qualifier Q>
+template <int C, int R, detail::c_DivisionScalar T, Qualifier Q>
 [[nodiscard]]
 constexpr Mat<C, R, T, Q> component_divide(
   const Mat<C, R, T, Q> &a,
@@ -169,7 +159,7 @@ constexpr Mat<C, R, T, Q> operator*(T s, const Mat<C, R, T, Q> &a) noexcept
   return detail::mat_scalar_left<detail::Mul>(s, a);
 }
 
-template <int C, int R, c_FloatingPoint T, Qualifier Q>
+template <int C, int R, detail::c_DivisionScalar T, Qualifier Q>
 [[nodiscard]]
 constexpr Mat<C, R, T, Q> operator/(const Mat<C, R, T, Q> &a, T s) noexcept
 {
@@ -200,18 +190,16 @@ constexpr Mat<C, R, T, Q> operator-(const Mat<C, R, T, Q> &a, T s) noexcept
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
 {
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-      a(c, r) += b(c, r);
+  for (std::size_t c = 0; c < C; ++c)
+    a[c] += b[c];
   return a;
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, const Mat<C, R, T, Q> &b) noexcept
 {
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-      a(c, r) -= b(c, r);
+  for (std::size_t c = 0; c < C; ++c)
+    a[c] -= b[c];
   return a;
 }
 
@@ -226,22 +214,20 @@ constexpr Mat<C, R, T, Q> &operator*=(Mat<C, R, T, Q> &a, T s) noexcept
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator+=(Mat<C, R, T, Q> &a, T s) noexcept
 {
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-      a(c, r) += s;
+  for (std::size_t c = 0; c < C; ++c)
+    a[c] += s;
   return a;
 }
 
 template <int C, int R, c_Arithmetic T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator-=(Mat<C, R, T, Q> &a, T s) noexcept
 {
-  for (std::size_t c = 0; c < static_cast<std::size_t>(C); ++c)
-    for (std::size_t r = 0; r < static_cast<std::size_t>(R); ++r)
-      a(c, r) -= s;
+  for (std::size_t c = 0; c < C; ++c)
+    a[c] -= s;
   return a;
 }
 
-template <int C, int R, c_FloatingPoint T, Qualifier Q>
+template <int C, int R, detail::c_DivisionScalar T, Qualifier Q>
 constexpr Mat<C, R, T, Q> &operator/=(Mat<C, R, T, Q> &a, T s) noexcept
 {
   for (std::size_t c = 0; c < C; ++c)

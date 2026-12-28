@@ -466,6 +466,29 @@ void transforms()
 }
 
 template <typename T, Q Qualifier>
+void invalid_directions()
+{
+  constexpr T nan = std::numeric_limits<T>::quiet_NaN();
+  constexpr T inf = std::numeric_limits<T>::infinity();
+  using V = m3::Vec<4, T, Qualifier>;
+  static_assert(std::isnan(m3::normalize(V{T{1}, nan, T{2}, T{0}})[0]));
+  static_assert(std::isnan(m3::normalize(V{-inf, T{1}, T{2}, T{0}})[3]));
+  for (T invalid : {nan, inf, -inf})
+  {
+    const auto check = [](const auto &direction)
+    {
+      const auto result = m3::normalize(direction);
+      for (int i = 0; i < result.dimension; ++i)
+        runner.truth(std::isnan(result[i]), "non-finite direction yields all NaN");
+    };
+    check(m3::Vec<1, T, Qualifier>{invalid});
+    check(m3::Vec<2, T, Qualifier>{T{0}, invalid});
+    check(m3::Vec<3, T, Qualifier>{T{1}, invalid, T{2}});
+    check(V{invalid, T{3}, T{4}, T{0}});
+  }
+}
+
+template <typename T, Q Qualifier>
 void type()
 {
   vectors<1, T, Qualifier>();
@@ -490,6 +513,9 @@ void qualifier()
   type<int, Qualifier>();
   type<float, Qualifier>();
   type<double, Qualifier>();
+  invalid_directions<float, Qualifier>();
+  invalid_directions<double, Qualifier>();
+  invalid_directions<long double, Qualifier>();
   integral_extremes<Qualifier>();
 }
 

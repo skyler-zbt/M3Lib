@@ -15,8 +15,9 @@ Quaternions use `(x, y, z, w)` coefficient order. Unit quaternions represent rot
 3. [Helper classes](#helper-classes)
 4. [Rotation conventions](#rotation-conventions)
 5. [Synopsis](#synopsis)
-6. [Examples](#examples)
-7. [See also](#see-also)
+6. [Error types](#error-types)
+7. [Examples](#examples)
+8. [See also](#see-also)
 
 ## Types
 
@@ -25,12 +26,6 @@ Exported by module `m3.quaternion` · Namespace `m3`
 | Name | Description |
 | --- | --- |
 | [`Quat`](#quat) [`quat`](#quat) | Quaternion class template and its single-precision alias |
-
-Exported by module `m3.math` · Namespace `m3`
-
-| Name | Description |
-| --- | --- |
-| [`RotationError`](#rotationerror) | Quaternion normalization and axis-angle construction errors (enumeration) |
 
 ## Functions
 
@@ -95,7 +90,7 @@ The declarations omit `[[nodiscard]]` and the class alignment specifier.
 
 ```cpp
 template <c_FloatingPoint T, Qualifier Q = Qualifier::aligned_none>
-  requires c_Arithmetic<T>
+requires c_Arithmetic<T>
 class Quat;
 
 using quat = Quat<float>;
@@ -188,14 +183,6 @@ constexpr Quat<T, Q> conjugate(const Quat<T, Q>& q) noexcept;
 
 **Return value** `(-x, -y, -z, w)` for `q = (x, y, z, w)`. For a unit quaternion this represents the inverse rotation. For a general quaternion `q * conjugate(q)` has zero vector part and scalar part equal to the squared norm in exact arithmetic.
 
-### RotationError
-
-```cpp
-enum class RotationError { zero_axis, zero_norm, non_finite_input };
-```
-
-[Error meanings, common causes and suggested actions](../API.md#rotationerror)
-
 ### try_normalize
 
 ```cpp
@@ -230,6 +217,8 @@ try_quat_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
 **Return value** For a normalized axis `u` and half-angle `h = radians / 2`, the rotation has vector part `u * sin(h)` and scalar part `cos(h)`.
 
 **Error handling** Returns `zero_axis` or `non_finite_input` from [`RotationError`](../API.md#rotationerror). A non-finite angle takes precedence over a zero axis.
+
+**Notes** The function checks the axis and angle for validity. For very large angles, accuracy depends on the standard library's sine and cosine of the half-angle. The function does not independently verify the angular error.
 
 ### rotate
 
@@ -289,7 +278,7 @@ constexpr Vec<3, T, Q> transform_point(const Mat<4, 4, T, Q>& m,
 
 **Return value** Let `(x, y, z, w) = m * (p.x, p.y, p.z, 1)` in homogeneous coordinates. When `w != 0` the function returns `(x/w, y/w, z/w)`. If `w == 0`, it returns `(x, y, z)` unchanged. The comparison with zero is exact.
 
-**Notes** The matrix product is formed in `T` before division. A common scale can overflow the product even when the projected coordinates would fit.
+**Notes** When `w == 0`, scaling the entire matrix also scales the returned components. The matrix product is formed in `T` before division. A common scale can overflow the product even when the projected coordinates would fit.
 
 When the product has a non-finite component and `w != 0`, the function may retry at run time in a wider floating-point type. Recovery of a finite result depends on the platform and the input range.
 
@@ -322,9 +311,26 @@ If `std::formattable<T, char>` holds, `std::formatter<Quat<T, Q>, char>` inherit
 | `"{:n}"` | Omits the prefix and brackets, leaving `0, 0, 0, 1`. |
 | `"{::.2f}"` | Prints each coefficient with two digits after the decimal point. |
 
-**Errors** An invalid specification such as `"{:.2f}"` fails compile-time format checking. For invalid runtime format strings, the standard library throws `std::format_error` for the caller to handle.
+**Error handling** An invalid specification such as `"{:.2f}"` fails compile-time format checking. At run time, the standard library throws [`std::format_error`](../API.md#error-handling) for an invalid format string.
 
 [Example · Coefficient order](#coefficient-order)
+
+## Error types
+
+Exported by module `m3.math` · Namespace `m3`
+
+### RotationError
+
+```cpp
+enum class RotationError
+{
+  zero_axis,
+  zero_norm,
+  non_finite_input
+};
+```
+
+[Error meanings, common causes and suggested actions](../API.md#rotationerror)
 
 ## Examples
 
@@ -334,7 +340,8 @@ If `std::formattable<T, char>` holds, `std::formatter<Quat<T, Q>, char>` inherit
 import std;
 import m3.quaternion;
 
-int main() {
+int main()
+{
   constexpr auto q = m3::quat::from_xyzw(1.f, 2.f, 3.f, 4.f);
   const auto [x, y, z, w] = q.to_xyzw();
   std::println("{} {} {} {}", x, y, z, w);
@@ -357,7 +364,8 @@ Starting at +Y, a quarter-turn about X followed by one about Y gives +X. Reversi
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const float angle = m3::radians(90.f);
   const auto x = m3::try_quat_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
   const auto y = m3::try_quat_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
@@ -382,7 +390,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   m3::Mat4<float> m{1.f};
   m(3, 0) = 5.f;
   const m3::vec3 v{2.f, 0.f, 0.f};

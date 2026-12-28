@@ -43,7 +43,7 @@
 | 名称 | 说明 |
 | --- | --- |
 | [`get`](#get) | 按编译期下标访问分量 |
-| [`operator+`](#运算符) [`operator-`](#运算符) [`operator*`](#运算符) [`operator/`](#运算符) | 逐分量运算，除法仅限浮点类型 |
+| [`operator+`](#运算符) [`operator-`](#运算符) [`operator*`](#运算符) [`operator/`](#运算符) | 逐分量运算，除法不适用于 `bool` |
 | [`operator+=`](#运算符) [`operator-=`](#运算符) [`operator*=`](#运算符) [`operator/=`](#运算符) | 将运算结果写回左操作数 |
 | [`operator==`](#运算符) [`operator!=`](#运算符) | 比较两个向量是否相等 |
 
@@ -64,7 +64,7 @@
 
 ```cpp
 template <int L, c_Arithmetic T, Qualifier Q = Qualifier::aligned_none>
-  requires c_ValidVecDimension<L>
+requires c_ValidVecDimension<L>
 class Vec;
 ```
 
@@ -107,7 +107,8 @@ constexpr Vec(const T& x, const T& y) noexcept;                  // (3)
 constexpr Vec(const T& x, const T& y, const T& z) noexcept;      // (4)
 constexpr Vec(const T& x, const T& y, const T& z,
               const T& w) noexcept;                             // (5)
-template <class P> constexpr explicit Vec(P&& ptr) noexcept;      // (6)
+template <class P, class Size>
+constexpr explicit Vec(P&& ptr, Size count) noexcept;           // (6)
 template <std::size_t N>
 constexpr explicit Vec(const T (&values)[N]) noexcept;          // (7)
 template <class U, std::size_t N>
@@ -120,20 +121,23 @@ constexpr explicit Vec(std::span<U, N> values) noexcept;        // (8)
 
 (3)–(5) 按顺序复制实参，实参数量必须等于 `L`。
 
-(6)–(8) 复制同一数组的前 `L` 个元素。允许可写或只读来源，多余元素被忽略。
+(6)–(8) 按顺序复制至多 `L` 个分量，忽略多余元素。来源可写或只读。
 
 | 参数 | 说明 |
 | --- | --- |
 | `scalar` | 所有分量的初值。 |
 | `x`, `y`, `z`, `w` | 按顺序给出的分量值。 |
-| `ptr` | 可转换到 `const T*`，指向至少 `L` 个可读元素。 |
+| `ptr` | 可转换到 `const T*` 的指针或 `nullptr`。 |
+| `count` | 可用的元素个数，类型为 `bool` 以外的整数。 |
 | `values` | 与 `const T[]` 兼容的数组或跨度，静态长度 `N ≥ L`。 |
 
-**错误处理**　值为空的 `T*` 或 `const T*` 触发 `std::abort`。调用者须保证至少还有 `L` 个可读元素。
+**前置条件**　对重载 (6)，若 `ptr` 非空且 `count > 0`，从 `ptr` 开始的同一数组中须有至少 `count` 个连续可读的元素。
 
-**注解**　不提供跨元素类型或跨维度的向量转换。对于外部未知界数组，只有调用者能确保长度时才可传 `&values[0]`。
+**效果**　重载 (6) 在指针为空或 `count <= 0` 时构造零向量。长度不足时尾部补零。例如，若 `p` 为非空 `float*`，`m3::vec3{p, 2}` 复制 `p[0]` 和 `p[1]`，末分量为零。
 
-单个 `bool*` 或 `const bool*` 表示数组的起始位置。标量重载拒绝类型不匹配的裸指针、成员指针和字面量 `nullptr`。重载 (3)–(5) 拒绝直接传入的指针和数组。若要表达真假，请显式传入 `ptr != nullptr`。这些检查不涵盖类类型的自定义转换。
+**注解**　指针须配合元素个数使用。对于动态长度的 `span`，请传 `s.data(), s.size()`。定长数组或定长 `span` 可直接传给重载 (7) 或 (8)，长度不足或数组边界未知时编译失败。
+
+不提供跨维度或跨元素类型的向量转换。`bool` 的标量和逐分量重载拒绝直接传入的指针。若要表达真假，请传 `ptr != nullptr`。若要复制布尔元素，请传 `ptr, count`。检查不涵盖用户自定义转换。
 
 ### 分量访问
 
@@ -190,11 +194,11 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 | `-v` | 各分量取负 | `V` |
 | `v + u`、`v - u`、`v * u` | 逐分量运算 | `V` |
 | `v + t`、`t + v`、`v - t`、`t - v`、`v * t`、`t * v` | 各分量与 `T` 类型的 `t` 运算 | `V` |
-| `v / u`、`v / t` | 浮点除法 | `V` |
-| `+=`、`-=`、`*=`、`/=` | 右操作数为向量或标量，写回 `v`。`/=` 仅限浮点 | `V&` |
+| `v / u`、`v / t` | [逐分量除法](division.zh-CN.md#除法运算)，`T` 不能为 `bool` | `V` |
+| `+=`、`-=`、`*=`、`/=` | 右操作数为向量或标量，写回 `v`。`/=` 不接受 `bool` | `V&` |
 | `v == u`、`v != u` | 所有分量相等，或对此取反 | `bool` |
 
-**注解**　有符号整数分量的和、差、积都须能用 `T` 表示，连续运算的每一步也须满足这一要求。有符号加减溢出可能导致未定义行为，不能依赖回绕结果。对有符号最小值取负触发 `std::abort`。整数除法见[受检除法](division.zh-CN.md#try_divide)，内积见 [dot](geometry.zh-CN.md#dot)。
+**注解**　[`bool` 以外的整数](../API.zh-CN.md#数值域)加、减、乘和取负超出范围时回绕。即使某个分量为有符号最小值，`-v` 也等于 `V{} - v`。识别整数除法错误请用 [`try_divide`](division.zh-CN.md#try_divide)，计算内积请用 [`dot`](geometry.zh-CN.md#dot)。
 
 当 `T` 为 `bool` 时，每个算术结果都会转回 `bool`，因此 `+`、`-` 和 `*` 分别等效于或、异或和与。一元 `-` 保持布尔分量不变。
 
@@ -214,7 +218,7 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 | `"{::.2f}"` | 每个浮点分量保留两位小数。 |
 | `"{::x}"` | 每个整数分量以小写十六进制输出。 |
 
-**错误处理**　无效的格式说明（如对 `ivec3` 使用 `"{:x}"`）无法通过编译期格式检查。运行期解析时，标准库会为此抛出 `std::format_error`，由调用方处理。
+**错误处理**　无效的格式说明（如对 `ivec3` 使用 `"{:x}"`）无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 [`std::format_error`](../API.zh-CN.md#错误处理)。
 
 [示例](#示例)
 
@@ -224,7 +228,8 @@ template <std::size_t I> constexpr const T&& get(const V&& v) noexcept; // (4)
 import std;
 import m3.vector;
 
-int main() {
+int main()
+{
   const m3::ivec3 position{7, 8, 9};
   const m3::vec3 velocity{1.f, 1.25f, 2.5f};
   std::println("position = {}", position);

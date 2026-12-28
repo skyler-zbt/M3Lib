@@ -90,12 +90,12 @@ class GuardTests(unittest.TestCase):
 
     def test_controls_gate_all_guards(self):
         blocked = self.simulated_run(control_code=0)
-        self.assertEqual(len(blocked["controls"]), 3)
+        self.assertEqual(len(blocked["controls"]), 1)
         self.assertEqual(blocked["runGuardCount"], 0)
-        self.assertEqual(self.simulated_run(case_code=3)["failedGuardCount"], 11)
+        self.assertEqual(self.simulated_run(case_code=3)["failedGuardCount"], 3)
         summary = self.simulated_run()
-        self.assertEqual(summary["passedGuardCount"], 11)
-        self.assertEqual(summary["cases"][-1]["argv"][1:], ["--policy", "vector-negate-min"])
+        self.assertEqual(summary["passedGuardCount"], 3)
+        self.assertEqual(summary["cases"][-1]["argv"][1:], ["--policy", "matrix-row-bounds"])
 
     def test_failed_launch_invalidates_previous_summary(self):
         self.simulated_run()

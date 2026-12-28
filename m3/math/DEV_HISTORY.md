@@ -2,21 +2,23 @@
 
 [简体中文](DEV_HISTORY.zh-CN.md) · [API reference](../../docs/API.md) · [Project history](../../docs/DEV_HISTORY.md)
 
-## 2026-06-01 to 2026-07-10 · Split and expand math functions
+## Key changes
+
+### 2026-06-01 to 2026-07-10 · Split and expand math functions
 
 The first module split separated geometry from common math functions. Later additions included trigonometric and exponential functions and transformations of points and directions. Component-wise vector functions follow the scalar rules, including rounding the quotient down in `mod`.
 
-## 2026-11-09 · Correct intermediate calculations for extreme inputs
+### 2026-11-09 · Correct intermediate calculations for extreme inputs
 
 - Integer `length` widens components before squaring. Integer `distance` computes the difference in unsigned arithmetic before conversion so that adjacent large integers stay distinct.
 - The floating-point fallback for `length` originally used repeated calls to `hypot`. [The December 17 change](#2026-12-17--stabilize-floating-point-geometry) revised the handling of finite vectors. `normalize` already scaled the components to avoid an unrepresentable norm.
 - `smoothstep` checks endpoints first. When the interval width risks overflowing the component type, it halves the input and both endpoints before subtracting. Scalar and vector `mod` share a fallback for extreme inputs.
 
-## 2026-11-09 · Floating-point square matrix inversion
+### 2026-11-09 · Floating-point square matrix inversion
 
 The original Gauss–Jordan implementation used partial pivoting and fixed-size storage. It terminated the process on a zero pivot, non-finite input or a non-finite intermediate result. [The December 9 change](#2026-12-09--add-checked-inverse-and-fix-arithmetic-range-errors) replaced that failure policy.
 
-## 2026-11-21 · Plan a recoverable matrix inverse
+### 2026-11-21 · Plan a recoverable matrix inverse
 
 When picking objects in an editor, a caller may want to skip an object with zero scale and continue the search. The proposed `std::expected` interface distinguished non-finite input, a zero pivot and a range failure. Overflow alone cannot establish singularity.
 
@@ -24,21 +26,21 @@ The proposal also specified quiet NaNs in **every** element on failure of the va
 
 A Windows x64 experiment used GCC 16.2, `float` and `-O2 -fno-fast-math -ffp-contract=off`. Scalar GLM and both scalar and SSE2 DirectXMath produced 16 NaNs for the zero 4×4 matrix. For `diag(0, 1, 1, 1)`, each produced one infinity and 15 NaNs. The [failure tests](../../tests/regression/test_inverse.cpp) check M3Lib's own policy. For comparison, see [GLM's implementation](https://github.com/g-truc/glm/blob/6f14f4792a0cde5d0cf2c910506724d61cb95834/glm/detail/func_matrix.inl#L388-L445) and [XMMatrixInverse](https://learn.microsoft.com/en-us/windows/win32/api/directxmath/nf-directxmath-xmmatrixinverse).
 
-## 2026-11-21 · Checked projection proposal
+### 2026-11-21 · Checked projection proposal
 
 A proposed projection function would return `std::optional` for callers that only need to know whether a finite projected point exists. The proposal remains unimplemented. [`transform_point`](transform.cppm) returns the unscaled transformed xyz coordinates when the homogeneous coordinate w is zero.
 
-## 2026-11-21 · Keep integer dot products and define signed input ranges
+### 2026-11-21 · Keep integer dot products and define signed input ranges
 
-Intermediate terms in an integer dot product can cancel even when a partial sum overflows. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` is 2 even though `M + 2` exceeds the range of `int`. Same-type signed `abs` and unary negation exclude the minimum signed value because its positive magnitude cannot fit.
+Intermediate terms in an integer dot product can cancel even when a partial sum overflows. With `M = INT_MAX`, the dot product of `(M, 2, M)` and `(1, 1, -1)` is 2 even though `M + 2` exceeds the range of `int`. At the time, signed `abs` and unary negation excluded the minimum signed value because its magnitude could not fit in the same type.
 
-## 2026-12-09 · Add checked inverse and fix arithmetic range errors
+### 2026-12-09 · Add checked inverse and fix arithmetic range errors
 
 [`try_inverse`](matrix_math.cppm) initially reported three errors, `non_finite_input`, `zero_pivot` and `out_of_range`. Only a range failure can trigger a retry with a separate power-of-two scale for each column. For a diagonal scaling matrix D, the original inverse is `D * inverse(A * D)`. The value-returning `inverse` adopted the all-NaN failure result.
 
-Integer dot, cross and matrix products began using unsigned intermediates to preserve cancellation. Scalar and vector interpolation began sharing one implementation. Signed `abs` uses the negation guard, and both `clamp` overloads handle reversed bounds consistently.
+Integer dot, cross and matrix products began using unsigned intermediates to preserve cancellation. Scalar and vector interpolation began sharing one implementation. Signed `abs` reused the negation guard, and both `clamp` overloads handled reversed bounds consistently.
 
-## 2026-12-17 · Recheck matrix inverses after cancellation
+### 2026-12-17 · Recheck matrix inverses after cancellation
 
 Rounding during pivot row normalization can produce a nonzero pivot for exactly dependent rows. Even a one-sided identity check can pass. A second elimination using cross multiplication still missed dependent rows with large integer coefficients.
 
@@ -50,22 +52,22 @@ A nonzero subnormal quotient or product can lose precision before later eliminat
 
 Separate Clang and MSVC runs each enumerated all 1,185,921 two-by-two matrices with integer entries from −16 to 16. For both `float` and `double`, the result status agreed with the exact integer determinant on every input, including all 10,881 singular matrices. This finite grid cannot establish complete singularity detection.
 
-## 2026-12-17 · Stabilize floating-point geometry
+### 2026-12-17 · Stabilize floating-point geometry
 
 - [Common math](common.cppm) rounds the product before subtraction in `mod`, and [geometry](vector_math.cppm) compares the two rounded products before subtraction in `cross`. Fusing a multiplication with the subtraction had changed the `float` result of `mod(2²⁵, 3)` from zero to −1 and produced a nonzero normal for parallel vectors. The `fmod` fallback includes the rounded overflow boundary. For equal finite endpoints and a finite interpolation factor, `mix` and `lerp` preserve the endpoint.
 - If the sum of squares is outside the normal range, the length calculation rescales finite vectors by the largest absolute component. Four minimum positive subnormals yield a norm of two subnormal units. Reflection subtracts the projection twice to avoid doubling a large coefficient first.
 - Refraction preserves the incident vector for equal refractive indices on the front face. With `d = dot(N, I)`, the usual `float` calculation uses `k = (1 - eta)(1 + eta) + (eta d)²`. For `eta < 1`, this avoids subtracting nearly equal terms. For `eta > 1`, the sensitivity of the square root grows roughly as `eta² / sqrt(k)` near the critical angle. For `1 < eta < 4` with `abs(k) ≤ (eta² / 16)²`, or for `eta ≥ 4`, the function switches to `double`. The guard selects the precision. The sign of the recomputed discriminant determines whether total internal reflection occurs. The fallback separates tangential and normal components. Near normal incidence, if the cosine rounds to unit magnitude, the remaining tangential component determines whether transmission is possible.
 - [Point projection](transform.cppm) can recompute a non-finite homogeneous product at runtime when a type with sufficient exponent range exists and w is nonzero. Intermediate range limits still apply. [Geometry tests](../../tests/regression/test_geometry.cpp) cover a scaled identity and the zero-w fallback.
 
-## 2026-12-17 · Preserve angle precision
+### 2026-12-17 · Preserve angle precision
 
 In the tested CLANG64 libc++ 23.1.5 headers, `pi_v<long double>` was initialized from an unsuffixed literal. Half of that value differed from the result of `atan2(1.L, 0.L)` by about 6.13 × 10⁻¹⁷. [Angle conversions](trig.cppm) now share a `long double` literal and convert it to the component type. Independent hexadecimal half-turn checks retain the `long double` tolerance.
 
-## 2026-12-17 · Keep routine graphics paths in component precision
+### 2026-12-17 · Keep routine graphics paths in component precision
 
 A spurious nonzero cross product can become a false unit normal after normalization. A wrong discriminant sign can switch between transmission and total reflection. These cases motivated targeted checks. Routine lighting, length and projection operations keep the caller's component type. Separate helpers handle extreme norms and attempt to recover overflowing homogeneous products. The [test history](../../tests/DEV_HISTORY.md#2026-12-17--cross-toolchain-regressions-and-benchmarks) records the measurements and their limits.
 
-## 2026-12-18 · Separate the optimization goals for matrix inversion
+### 2026-12-18 · Separate the optimization goals for matrix inversion
 
 `inverse` targets throughput for routine graphics transforms. `try_inverse` prioritizes recoverable failures and numerical range. The [tests](../../tests/regression/test_inverse.cpp) compare each entry point independently with reference values.
 
@@ -98,3 +100,17 @@ For a floating vector with a component at least half the maximum finite magnitud
 A zero working pivot cannot establish singularity. An intermediate overflow cannot establish overflow of the exact inverse. The two elimination passes and origin refinement were removed. Bounded integer arithmetic supports exact minors and nearest-even division across the exponent ranges of binary32 and binary64. Wider formats can exceed the workspace.
 
 [`InverseError`](../../docs/API.md#inverseerror) no longer has `zero_pivot` or `out_of_range`. Callers should distinguish confirmed `singular` and `result_overflow` from `numerical_failure` and `unreliable_result`. Non-finite input still takes precedence.
+
+### 2026-12-28 · Define special values and reversed intervals
+
+[Common functions](common.cppm) propagate NaN through `min`, `max`, `clamp`, `step` and `sign`. For zeros of opposite signs, `min` selects negative zero and `max` selects positive zero in either argument order. Floating-point `abs` maps both zeros to positive zero. `clamp` accepts bounds in either order and preserves the sample's sign on a zero tie.
+
+`smoothstep` uses the signed interval width to preserve the transition direction. For `smoothstep(0.f, -1.f, -0x1p-20f)`, subtracting the forward curve from one gave zero in binary32. Computing from the specified start gave approximately 2.72848 × 10⁻¹². Equal finite endpoints select `step`. An infinite endpoint gives NaN.
+
+`fract` and `mod` return NaN for non-finite operands. `mod` also returns NaN for a zero divisor and can use `std::fmod` to avoid an overflowing quotient. [`inversesqrt`](exp.cppm) maps signed zeros to infinities of the same sign and positive infinity to positive zero. [`normalize`](vector_math.cppm) returns zero for a zero vector and fills the result with NaNs if any component is non-finite.
+
+### 2026-12-29 · Separate absolute value from negation and reuse nonzero divisors
+
+The magnitude of the signed minimum exceeds the component type's range. [`abs`](common.cppm) kept its saturated result, the signed maximum, when [integer negation](../detail/DEV_HISTORY.md#2026-12-29--verify-integer-negation-identities) switched to retaining the low bits. The two operations now handle this input independently.
+
+When the sum of squares is a positive normal number, [`normalize`](vector_math.cppm) divides directly by its square root. Before scaling by the largest absolute component, `length` and `normalize` establish that it is finite and positive. Dividing by it makes at least one component exactly `+1` or `-1`. The scaled norm is therefore nonzero, so normalization can omit a second divisor check.

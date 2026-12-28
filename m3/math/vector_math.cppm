@@ -85,7 +85,9 @@ constexpr bool try_squared_length(const Vec<L, T, Q> &v, T &sum) noexcept
     sum = T{};
     for (int i = 0; i < L; ++i)
     {
-      const T x = std::abs(v[i]);
+      if (!std::isfinite(v[i]))
+        return false;
+      const T x = m3::abs(v[i]);
       if (x > T{1} && x >= limit / x)
         return false;
       const T square = x * x;
@@ -184,7 +186,7 @@ constexpr T scaled_length(const Vec<L, T, Q> &v) noexcept
   // The scaled norm is at most sqrt(L) <= 2.
   if (scale >= std::numeric_limits<T>::max() / T{2})
     return upper_length(v);
-  const auto scaled = v / scale;
+  const auto scaled = apply_scalar_binary_right(v, scale, std::divides<>{});
   return scale * std::sqrt(dot(scaled, scaled));
 }
 
@@ -255,32 +257,37 @@ constexpr auto distance(const Vec<L, T, Q> &a, const Vec<L, T, Q> &b) noexcept
   }
 }
 
-/// @brief Returns a normalized copy, or zero for the zero vector.
-/// @pre All components are finite.
+/// @brief Return a normalized copy, or zero for the zero vector.
+/// @return If any component is non-finite, all output components are NaN.
 template <int L, c_FloatingPoint T, Qualifier Q>
 [[nodiscard("Use the returned vector. normalize does not modify its input.")]]
 constexpr Vec<L, T, Q> normalize(const Vec<L, T, Q> &v) noexcept
 {
   T squared_length;
   if (detail::try_squared_length(v, squared_length))
-    return v / std::sqrt(squared_length);
+  {
+    // A normal sum of squares already guarantees a finite, positive divisor.
+    return detail::apply_scalar_binary_right(v, std::sqrt(squared_length), std::divides<>{});
+  }
   T scale{};
   for (int i = 0; i < L; ++i)
   {
     if (!std::isfinite(v[i]))
     {
-      return v / length(v);
+      return Vec<L, T, Q>{std::numeric_limits<T>::quiet_NaN()};
     }
-    scale = std::max(scale, std::abs(v[i]));
+    scale = std::max(scale, m3::abs(v[i]));
   }
   if (scale == T{0})
   {
     return Vec<L, T, Q>{T{0}};
   }
-  // Scaling first also handles finite vectors whose unscaled norm cannot fit in
-  // T.
-  const auto scaled = v / scale;
-  return scaled / std::sqrt(dot(scaled, scaled));
+  // The positive scale makes at least one component exactly +1 or -1.
+  const auto scaled = detail::apply_scalar_binary_right(v, scale, std::divides<>{});
+  return detail::apply_scalar_binary_right(
+    scaled,
+    std::sqrt(dot(scaled, scaled)),
+    std::divides<>{});
 }
 
 template <int L, c_Arithmetic T, Qualifier Q>

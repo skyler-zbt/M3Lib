@@ -35,27 +35,28 @@ public:
     m_storage.m_data.fill(scalar);
   }
 
-  /// @brief Copies L elements into the object.
-  /// @pre ptr points to at least L elements of one scalar array.
-  /// @note A null pointer calls std::abort. The length is unchecked.
-  template <typename P>
-  requires(std::is_pointer_v<std::remove_cvref_t<P>> && std::convertible_to<P, const T *>)
-  constexpr explicit Vec(P &&ptr) noexcept
+  /// @brief Copies up to L elements and zero-fills the remainder.
+  /// @pre A non-null ptr with a positive count describes a readable range of count elements.
+  /// @note A null pointer or a nonpositive count gives a zero vector.
+  template <typename P, typename Size>
+  requires detail::c_CountedPointer<P, Size, T>
+  constexpr explicit Vec(P &&ptr, Size count) noexcept
   {
-    if (ptr == nullptr) [[unlikely]]
-      std::abort();
-    std::copy_n(ptr, L, m_storage.m_data.begin());
+    const T *data = ptr;
+    if (data == nullptr || count <= 0)
+      return;
+    const std::size_t n = count < L ? static_cast<std::size_t>(count) : L;
+    std::copy_n(data, n, m_storage.m_data.begin());
   }
 
-  /// @brief Prevents a mismatched pointer from selecting the bool constructor.
+  /// @brief Prevents an uncounted pointer from selecting the bool constructor.
   template <typename P>
-  requires(std::same_as<T, bool> && detail::c_PointerArgument<P> &&
-           !std::convertible_to<P, const T *>)
+  requires(std::same_as<T, bool> && detail::c_PointerArgument<P>)
   explicit Vec(P &&) = delete;
 
   template <std::size_t N>
   requires(N >= L)
-  constexpr explicit Vec(const T (&values)[N]) noexcept : Vec(std::data(values))
+  constexpr explicit Vec(const T (&values)[N]) noexcept : Vec(std::data(values), N)
   {
   }
 
@@ -69,13 +70,13 @@ public:
 
   template <typename U, std::size_t N>
   requires(N != std::dynamic_extent && N >= L && std::convertible_to<U (*)[], const T (*)[]>)
-  constexpr explicit Vec(std::span<U, N> values) noexcept : Vec(values.data())
+  constexpr explicit Vec(std::span<U, N> values) noexcept : Vec(values.data(), N)
   {
   }
 
   /// @brief Requires an explicit boolean expression for pointer components.
   template <typename X = T, typename Y = T>
-  requires(L == 2 && invalid_boolean_components<X, Y>)
+  requires(L == 2 && invalid_boolean_components<X, Y> && !detail::c_CountedPointer<X, Y, T>)
   Vec(X &&, Y &&) = delete;
 
   template <typename X = T, typename Y = T, typename Z = T>

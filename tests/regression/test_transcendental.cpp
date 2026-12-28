@@ -129,6 +129,27 @@ void functions()
     "atan2 vector negative-zero quadrant");
   runner.vector(m3::pow(V{T{-2}}, V{T{3}}), G{T{-8}}, "pow vector negative base and odd exponent");
   runner.vector(m3::sqrt(V{negative_zero}), G{negative_zero}, "sqrt vector signed zero", true);
+
+  constexpr T inf = std::numeric_limits<T>::infinity();
+  constexpr T nan = std::numeric_limits<T>::quiet_NaN();
+  static_assert(m3::inversesqrt(T{0}) == inf && m3::inversesqrt(-T{0}) == -inf);
+  static_assert(std::isnan(m3::inversesqrt(T{-1})) && m3::inversesqrt(inf) == T{0});
+  const T inputs[] = {zero, negative_zero, inf, -inf, nan, T{-1}, T{4}};
+  const T expected[] = {inf, -inf, zero, nan, nan, nan, T{0.5}};
+  for (int sample = 0; sample < 7; ++sample)
+  {
+    V input{T{4}};
+    input[0] = inputs[sample];
+    const V result = m3::inversesqrt(input);
+    runner.check(
+      m3::inversesqrt(inputs[sample]),
+      expected[sample],
+      "inversesqrt scalar boundary",
+      true);
+    runner.check(result[0], expected[sample], "inversesqrt vector boundary", true);
+    for (int i = 1; i < L; ++i)
+      runner.truth(result[i] == T{0.5}, "inversesqrt unaffected lane");
+  }
 }
 
 template <typename T, Q Qualifier>

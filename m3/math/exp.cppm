@@ -96,7 +96,14 @@ template <c_FloatingPoint T>
 [[nodiscard]]
 constexpr T inversesqrt(T x) noexcept
 {
-  return static_cast<T>(1) / std::sqrt(x);
+  if (x == T{0})
+    return std::signbit(x) ? -std::numeric_limits<T>::infinity()
+                           : std::numeric_limits<T>::infinity();
+  if (!(x > T{0}))
+    return std::numeric_limits<T>::quiet_NaN();
+  if (std::isinf(x))
+    return T{0};
+  return T{1} / std::sqrt(x);
 }
 
 template <int L, c_FloatingPoint T, Qualifier Q>

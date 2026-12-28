@@ -14,8 +14,9 @@
 3. [辅助类](#辅助类)
 4. [浮点环境](#浮点环境)
 5. [概要](#概要)
-6. [示例](#示例)
-7. [参阅](#参阅)
+6. [错误类型](#错误类型)
+7. [示例](#示例)
+8. [参阅](#参阅)
 
 ## 类型
 
@@ -25,12 +26,6 @@
 | --- | --- |
 | [`Mat`](#mat) | 按列存储的二至四阶方阵（类模板） |
 | [`Mat2`](#类型别名) [`Mat3`](#类型别名) [`Mat4`](#类型别名) | 二至四阶方阵的别名模板 |
-
-由模块 `m3.math` 导出 · 命名空间 `m3`
-
-| 名称 | 说明 |
-| --- | --- |
-| [`InverseError`](#inverseerror) | 矩阵求逆失败的原因（枚举） |
 
 ## 函数
 
@@ -51,7 +46,7 @@
 | --- | --- |
 | [`operator*`](#矩阵乘法) | 计算矩阵积或矩阵与向量的乘积 |
 | [`operator*=`](#矩阵乘法) | 将矩阵积写回左操作数 |
-| [`component_multiply`](#component_multiply-component_divide) [`component_divide`](#component_multiply-component_divide) | 逐元素相乘或相除，除法仅限浮点类型 |
+| [`component_multiply`](#component_multiply-component_divide) [`component_divide`](#component_multiply-component_divide) | 逐元素相乘或相除，除法不适用于 `bool` |
 | [`operator+`](#其他运算符) [`operator-`](#其他运算符) [`operator*`](#其他运算符) [`operator/`](#其他运算符) | 逐元素加减、取负及标量运算 |
 | [`operator+=`](#其他运算符) [`operator-=`](#其他运算符) [`operator*=`](#其他运算符) [`operator/=`](#其他运算符) | 写回矩阵和、差或标量运算的结果 |
 | [`operator==`](#其他运算符) [`operator!=`](#其他运算符) | 比较两个矩阵是否相等 |
@@ -77,7 +72,7 @@
 
 ## 浮点环境
 
-`inverse` 和 `try_inverse` 均要求最近偶数舍入、渐进下溢和保留 NaN 与无穷语义。避免允许任意重排运算的优化。函数不切换线程的浮点模式。将次正规输入或结果视为零（DAZ、FTZ）可能改变数值、成败和错误分类。
+`inverse` 和 `try_inverse` 均遵循[公共浮点环境约定](../API.zh-CN.md#数值域)。将次正规输入或结果视为零（DAZ、FTZ）可能改变求逆结果、成败和错误分类。
 
 ## 概要
 
@@ -89,7 +84,7 @@
 
 ```cpp
 template <int C, int R, c_Arithmetic T, Qualifier Q = Qualifier::aligned_none>
-  requires c_ValidMatrixSize<C, R>
+requires c_ValidMatrixSize<C, R>
 class Mat;
 ```
 
@@ -129,22 +124,32 @@ class Mat;
 ```cpp
 Mat() = default;                                               // (1)
 constexpr explicit Mat(T scalar) noexcept;                     // (2)
-template <class P> constexpr explicit Mat(P&& ptr) noexcept;     // (3)
+template <class P, class Size>
+constexpr explicit Mat(P&& ptr, Size count) noexcept;          // (3)
 template <std::size_t N>
 constexpr explicit Mat(const T (&values)[N]) noexcept;         // (4)
 template <class U, std::size_t N>
 constexpr explicit Mat(std::span<U, N> values) noexcept;       // (5)
 ```
 
-(1) 构造零矩阵。(2) 对角线元素设为 `scalar`，其余元素为零。(3)–(5) 从同一数组按列优先顺序复制 `C * R` 个标量，多余元素被忽略。
+(1) 构造零矩阵。
+
+(2) 对角线元素设为 `scalar`，其余元素为零。
+
+(3)–(5) 按列优先顺序复制至多 `C * R` 个标量，忽略多余元素。
 
 | 参数 | 说明 |
 | --- | --- |
 | `scalar` | 对角线元素的值。 |
-| `ptr` | 可转换到 `const T*`，指向至少 `C * R` 个可读元素。 |
+| `ptr` | 可转换到 `const T*` 的指针或 `nullptr`。 |
+| `count` | 可用的元素个数，类型为 `bool` 以外的整数。 |
 | `values` | 元素类型兼容的数组或跨度，静态长度 `N ≥ C * R`。 |
 
-**错误处理**　值为空的 `T*` 或 `const T*` 触发 `std::abort`。指针重载无法检查剩余长度。布尔矩阵的对角线构造函数拒绝类型不匹配的裸指针、成员指针和字面量 `nullptr`。
+**前置条件**　对重载 (3)，若 `ptr` 非空且 `count > 0`，从 `ptr` 开始的同一数组中须有至少 `count` 个连续可读的元素。
+
+**效果**　重载 (3) 在指针为空或 `count <= 0` 时构造零矩阵。长度不足时剩余元素补零。例如，若 `p` 为非空 `float*`，`m3::Mat2<float>{p, 3}` 的第一列为 `p[0]` 和 `p[1]`，第二列为 `p[2]` 和零。
+
+**注解**　指针须配合元素个数使用。对于动态长度的 `span`，请传 `s.data(), s.size()`。定长数组或定长 `span` 可直接传给重载 (4) 或 (5)，长度不足或数组边界未知时编译失败。布尔矩阵的对角线构造函数不接受指针。
 
 ### operator[], operator()
 
@@ -214,7 +219,7 @@ constexpr M& operator*=(M& a, const M& b) noexcept;                           //
 
 **注解**　`(a * b) * v` 先应用 `b`。
 
-对有符号整数，各输出元素的精确最终值须能用 `T` 表示。允许超出范围的中间乘积或部分和相互抵消。
+各整数结果遵循[点积](geometry.zh-CN.md#dot)的规则。允许超出元素范围的中间乘积或部分和相互抵消。
 
 即使与单位矩阵相乘，求和也可能改变零的符号。
 
@@ -222,39 +227,25 @@ constexpr M& operator*=(M& a, const M& b) noexcept;                           //
 
 ```cpp
 constexpr M component_multiply(const M& a, const M& b) noexcept;
-constexpr M component_divide(const M& a, const M& b) noexcept; // floating T
+constexpr M component_divide(const M& a, const M& b) noexcept;
 ```
 
 | 参数 | 说明 |
 | --- | --- |
-| `a`, `b` | 同类型的方阵。逐元素除法要求浮点元素。 |
+| `a`, `b` | 同类型的方阵。除法不接受 `bool`。 |
 
-**返回值**　返回由对应元素的积或商构成的矩阵。整数商见 [try_component_divide](division.zh-CN.md#try_component_divide)。
+**返回值**　由对应元素的积或[商](division.zh-CN.md#除法运算)构成的矩阵。如需识别整数除法错误，请用 [`try_component_divide`](division.zh-CN.md#try_component_divide)。
 
 ### 其他运算符
 
 | 其他表达式 | 含义 |
 | --- | --- |
 | `-a`、`a + b`、`a - b` | 逐元素取负、加、减 |
-| `a + t`、`t + a`、`a - t`、`a * t`、`t * a`、`a / t` | 每个元素与 `T` 类型的 `t` 运算。除法仅限浮点 |
-| `+=`、`-=`、`*=`、`/=` | 写回对应运算结果，返回 `M&`。除法仅接受浮点标量 |
+| `a + t`、`t + a`、`a - t`、`a * t`、`t * a`、`a / t` | 每个元素与 `T` 类型的 `t` 运算。除法不接受 `bool` |
+| `+=`、`-=`、`*=`、`/=` | 写回对应运算结果，返回 `M&`。`/=` 仅接受 `T` 类型的非 `bool` 标量除数 |
 | `a == b`、`a != b` | 比较所有元素是否相等，或对此取反 |
 
-**注解**　与[向量运算](vector.zh-CN.md#运算符)一样，逐元素运算和标量运算中，有符号整数的每项和、差、积都须能用元素类型表示。有符号加减溢出可能导致未定义行为。对有符号整数最小值取负触发 `std::abort`。
-
-### InverseError
-
-```cpp
-enum class InverseError {
-  non_finite_input,
-  singular,
-  result_overflow,
-  numerical_failure,
-  unreliable_result
-};
-```
-
-[错误含义、常见原因及处理建议](../API.zh-CN.md#inverseerror)
+**注解**　与[向量](vector.zh-CN.md#运算符)相同，`bool` 以外的整数加、减、乘和取负超出范围时回绕。有符号最小值取负后保持不变。如需识别整数除法错误，请用 [`try_divide`](division.zh-CN.md#try_divide)。
 
 ### inverse
 
@@ -283,13 +274,13 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 | --- | --- |
 | `matrix` | 要求逆的方阵。 |
 
-**返回值**　成功时返回有限、满秩的近似逆矩阵。
+**返回值**　成功时，`std::expected` 包含有限、满秩的近似逆矩阵。解引用即可取得该矩阵，无需再调用 [`inverse`](#inverse)。
 
 **错误处理**　失败时返回 [`InverseError`](../API.zh-CN.md#inverseerror)。只有 `singular` 表示已确认输入矩阵奇异。
 
 **注解**　对输入 `A` 和返回值 `X`，按每个元素的乘积项大小衡量 `I - A * X` 与 `I - X * A`，并考虑最终舍入造成的下溢。即使验证通过，病态矩阵或接近零的齐次分母仍可能造成较大的位置误差。
 
-成功后解引用返回的 `std::expected` 即可取得逆矩阵，无需再次调用 [`inverse`](#inverse)。两个入口的要求见[浮点环境](#浮点环境)。
+两个入口的要求见[浮点环境](#浮点环境)。
 
 [示例 · 用逆矩阵变换坐标](#用逆矩阵变换坐标)
 
@@ -303,9 +294,28 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 | `"{:n}"` | 省略前缀和外层方括号，得到 `[1, 2], [3, 4]`。 |
 | `"{:::.2f}"` | 每个浮点元素保留两位小数。 |
 
-**错误处理**　`"{::.2f}"` 将精度指定给列向量，无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 `std::format_error`，由调用方处理。
+**错误处理**　`"{::.2f}"` 将精度指定给列向量，无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 [`std::format_error`](../API.zh-CN.md#错误处理)。
 
 [示例 · 按列导出矩阵](#按列导出矩阵)
+
+## 错误类型
+
+由模块 `m3.math` 导出 · 命名空间 `m3`
+
+### InverseError
+
+```cpp
+enum class InverseError
+{
+  non_finite_input,
+  singular,
+  result_overflow,
+  numerical_failure,
+  unreliable_result
+};
+```
+
+[错误含义、常见原因及处理建议](../API.zh-CN.md#inverseerror)
 
 ## 示例
 
@@ -317,11 +327,12 @@ try_inverse(const Mat<N, N, T, Q>& matrix) noexcept;
 import std;
 import m3.matrix;
 
-int main() {
+int main()
+{
   const float data[]{1.f, 2.f, 3.f, 4.f};
   m3::Mat2<float> m{data};
   const auto packed = m.to_column_major_array();
-  auto& [x, y] = m[1];
+  auto &[x, y] = m[1];
   x = 2.f * y;
   std::println("packed = {}", packed);
   std::println("column = {}", m[1]);
@@ -343,13 +354,17 @@ m = cols[[1.00, 2.00], [8.00, 4.00]]
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const m3::Mat2<float> scale{2.f};
   const m3::vec2 screen{8.f, 6.f};
-  if (const auto inv = m3::try_inverse(scale)) {
+  if (const auto inv = m3::try_inverse(scale))
+  {
     const auto local = *inv * screen;
     std::println("{}", local);
-  } else {
+  }
+  else
+  {
     std::println("Cannot invert the transform");
   }
 }

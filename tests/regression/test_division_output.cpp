@@ -29,11 +29,12 @@ void vectors()
     if (operation == 2)
       return &m3::multiply_into(out, first, second) == &out;
     if constexpr (std::is_integral_v<T>)
-      return m3::try_divide_into(out, first, second).has_value();
-    else
-      return &m3::divide_into(out, first, second) == &out;
+      if (operation == 4)
+        return m3::try_divide_into(out, first, second).has_value();
+    return &m3::divide_into(out, first, second) == &out;
   };
-  for (int operation = 0; operation < 4; ++operation)
+  constexpr int operations = std::integral<T> ? 5 : 4;
+  for (int operation = 0; operation < operations; ++operation)
   {
     const G expected = operation == 0   ? ga + gb
                        : operation == 1 ? ga - gb
@@ -56,6 +57,9 @@ void vectors()
   value = b;
   value *= value;
   runner.vector(value, gb * gb, "self multiplication alias");
+  value = a;
+  value /= value[0];
+  runner.vector(value, ga / ga[0], "scalar aliases component");
   if constexpr (std::is_floating_point_v<T>)
   {
     runner.vector(a / b, ga / gb, "vector division");
@@ -69,9 +73,6 @@ void vectors()
     value = a;
     value /= value;
     runner.vector(value, ga / ga, "self division alias");
-    value = a;
-    value /= value[0];
-    runner.vector(value, ga / ga[0], "scalar aliases component");
     const T small = std::numeric_limits<T>::min();
     const T infinity = std::numeric_limits<T>::infinity();
     const T nan = std::numeric_limits<T>::quiet_NaN();
@@ -108,6 +109,15 @@ void vectors()
       runner.vector(denominators, expected, "signed zero divisor in aliased output");
     }
     runner.vector(V{T{0}} / T{0}, G{nan}, "zero over zero");
+    runner.vector(V{nan} / -T{0}, G{nan}, "NaN over negative zero");
+    runner.vector(V{-infinity} / -T{0}, G{infinity}, "negative infinity over negative zero");
+    runner.vector(V{infinity} / V{-infinity}, G{nan}, "infinity over infinity");
+    const T tiny = std::numeric_limits<T>::denorm_min();
+    runner.vector(V{tiny} / V{-tiny}, G{T{-1}}, "subnormal divisor");
+    runner.vector(V{small} / T{2}, G{small / T{2}}, "subnormal quotient");
+    value = V{infinity};
+    value /= value;
+    runner.vector(value, G{nan}, "infinite self division");
   }
   else
   {
@@ -142,6 +152,10 @@ void vectors()
         runner.check(result.error().component, i, "first invalid lane");
       }
       runner.truth(rhs == original, "checked division preserves aliased output on error");
+      G expected = ga / gb;
+      expected[i] = 0;
+      m3::divide_into(rhs, a, rhs);
+      runner.vector(rhs, expected, "ordinary division replaces only the zero-divisor lane");
     }
   }
 }
@@ -161,6 +175,9 @@ void matrices()
     m3::component_multiply(a, b),
     glm::matrixCompMult(ga, gb),
     "component matrix multiplication");
+  auto value = a;
+  value /= value(0, 0);
+  runner.matrix(value, ga / ga[0][0], "matrix scalar aliases element");
   if constexpr (std::is_integral_v<T>)
   {
     const auto context = runner.with_context(
@@ -174,6 +191,11 @@ void matrices()
       test::component_divide(ga, gb),
       "checked component matrix division");
     runner.quotient(m3::try_divide(a, T{6}), ga / T{6}, "checked matrix scalar division");
+    auto divisors = b;
+    divisors(N - 1, 0) = 0;
+    auto expected = test::component_divide(ga, gb);
+    expected[N - 1][0] = 0;
+    runner.matrix(m3::component_divide(a, divisors), expected, "one zero integer matrix divisor");
   }
   else
   {
@@ -182,16 +204,12 @@ void matrices()
       test::component_divide(ga, gb),
       "component matrix division");
     runner.matrix(a / T{6}, ga / T{6}, "matrix scalar division");
-    auto value = a;
+    value = a;
     value = m3::component_divide(value, b);
     runner.matrix(value, test::component_divide(ga, gb), "component matrix division assignment");
     value = a;
     value = m3::component_divide(value, value);
     runner.matrix(value, test::component_divide(ga, ga), "matrix self division alias");
-    value = a;
-    value /= value(0, 0);
-    runner.matrix(value, ga / ga[0][0], "matrix scalar aliases element");
-
     auto denominators = b;
     denominators(N - 1, 0) = -T{0};
     auto expected = test::component_divide(ga, gb);
@@ -256,7 +274,7 @@ template <typename T>
 constexpr bool division_api()
 {
   using V = m3::Vec<3, T>;
-  if constexpr (std::floating_point<T>)
+  if constexpr (!std::same_as<T, bool>)
   {
     static_assert(requires(V &a, const V &b, T s) {
       { a / b } noexcept -> std::same_as<V>;
@@ -265,6 +283,8 @@ constexpr bool division_api()
       { a /= s } noexcept -> std::same_as<V &>;
       { m3::divide_into(a, a, b) } noexcept -> std::same_as<V &>;
     });
+    static_assert(!requires(V &a, T s) { s / a; });
+    static_assert(!requires(V &a, m3::Vec<3, T, Q::aligned_high> &b) { a / b; });
   }
   else
   {
@@ -310,7 +330,7 @@ constexpr bool zero_divisors()
   if (!quotient || *quotient != V{T{3}, T{2}, T{1}})
     return false;
   const auto zero = m3::DivideReason::zero_divisor;
-  if (!has_error(m3::try_divide(a, T{0}), zero, 0))
+  if (!has_error(m3::try_divide(a, T{0}), zero, 0) || a / T{0} != V{})
     return false;
   for (std::size_t i = 0; i < 3; ++i)
   {
@@ -325,12 +345,26 @@ constexpr bool zero_divisors()
       return false;
     if (!has_error(m3::try_divide_into(rhs, lhs, rhs), zero, i) || rhs != denominators)
       return false;
+    V expected = *quotient;
+    expected[i] = 0;
+    if (a / denominators != expected || (lhs /= rhs) != expected ||
+        m3::divide_into(rhs, a, rhs) != expected)
+      return false;
+    V self = denominators;
+    V ones{T{1}};
+    ones[i] = T{};
+    if ((self /= self) != ones)
+      return false;
   }
 
   m3::Mat2<T> numerator{T{4}}, divisor;
   divisor[0] = m3::Vec<2, T>{T{2}};
   divisor[1] = m3::Vec<2, T>{T{0}, T{0}};
-  return has_error(m3::try_component_divide(numerator, divisor), zero, 2) &&
+  m3::Mat2<T> expected;
+  expected(0, 0) = T{2};
+  return m3::component_divide(numerator, divisor) == expected &&
+         numerator / T{0} == m3::Mat2<T>{} &&
+         has_error(m3::try_component_divide(numerator, divisor), zero, 2) &&
          has_error(m3::try_divide(numerator, T{0}), zero, 0);
 }
 
@@ -342,6 +376,8 @@ constexpr bool signed_quotient_range()
   const V a{T{-7}, min, T{1}};
   const auto reason = m3::DivideReason::quotient_out_of_range;
   const V divisor{T{3}, T{-1}, T{0}};
+  const T max = std::numeric_limits<T>::max();
+  const V expected{T{-2}, max, T{0}};
   V out = a;
   if (!has_error(m3::try_divide_into(out, out, divisor), reason, 1) || out != a)
     return false;
@@ -350,14 +386,53 @@ constexpr bool signed_quotient_range()
   const auto valid = m3::try_divide(a, V{T{2}, T{1}, T{-1}});
   if (!valid || *valid != V{T{-3}, min, T{-1}})
     return false;
+  if (a / divisor != expected || m3::divide_into(out, out, divisor) != expected ||
+      a / T{-1} != V{T{7}, max, T{-1}})
+    return false;
+  out = a;
+  if ((out /= T{-1}) != a / T{-1})
+    return false;
 
   m3::Mat2<T> matrix, denominators;
   matrix(1, 1) = min;
   denominators[0] = m3::Vec<2, T>{T{1}};
   denominators[1] = m3::Vec<2, T>{T{1}, T{-1}};
-  return has_error(m3::try_component_divide(matrix, denominators), reason, 3) &&
-         has_error(m3::try_divide(matrix, T{-1}), reason, 3);
+  if (!has_error(m3::try_component_divide(matrix, denominators), reason, 3) ||
+      !has_error(m3::try_divide(matrix, T{-1}), reason, 3))
+    return false;
+  matrix(0, 1) = min;
+  denominators(0, 1) = T{-1};
+  denominators(1, 0) = T{0};
+  if (!has_error(m3::try_component_divide(matrix, denominators), reason, 1))
+    return false;
+  m3::Mat2<T> saturated;
+  saturated(0, 1) = saturated(1, 1) = max;
+  if (m3::component_divide(matrix, denominators) != saturated || (matrix /= T{-1}) != saturated)
+    return false;
+  denominators(0, 1) = T{0};
+  matrix(1, 1) = min;
+  return has_error(
+    m3::try_component_divide(matrix, denominators),
+    m3::DivideReason::zero_divisor,
+    1);
 }
+
+template <std::floating_point T>
+constexpr bool special_quotients()
+{
+  using V = m3::Vec<4, T>;
+  constexpr T inf = std::numeric_limits<T>::infinity();
+  const V a{T{1}, T{-1}, T{0}, inf};
+  const V b{-T{0}, -T{0}, T{0}, -inf};
+  const V q = a / b;
+  V divisor{T{2}, -inf, T{1}, -inf};
+  m3::divide_into(divisor, a, divisor);
+  return q[0] == -inf && q[1] == inf && std::isnan(q[2]) && std::isnan(q[3]) &&
+         divisor[0] == T{0.5} && divisor[1] == T{0} && std::isnan(divisor[3]) &&
+         std::isnan((a / inf)[3]);
+}
+
+static_assert(special_quotients<float>() && special_quotients<double>());
 
 static_assert(
   division_api<bool>() && division_api<int>() && division_api<unsigned>() &&
@@ -369,22 +444,6 @@ static_assert(signed_quotient_range<int>() && signed_quotient_range<long long>()
 [[nodiscard]]
 int policy(std::string_view kind)
 {
-  if (kind == "vector-null")
-    return test::expect_abort(
-      []
-      {
-        const bool *ptr = nullptr;
-        const m3::Vec<3, bool> value{ptr};
-        (void)value;
-      });
-  if (kind == "matrix-null")
-    return test::expect_abort(
-      []
-      {
-        float *ptr = nullptr;
-        const m3::Mat2<float> value{ptr};
-        (void)value;
-      });
   if (kind == "vector-bounds")
     return test::expect_abort(
       []
@@ -412,15 +471,6 @@ int policy(std::string_view kind)
         const volatile double observed = value(0, index);
         (void)observed;
       });
-  if (kind == "vector-negate-min")
-    return test::expect_abort(
-      []
-      {
-        m3::Vec<1, int> value{std::numeric_limits<int>::lowest()};
-        value = -value;
-        const volatile int observed = value[0];
-        (void)observed;
-      });
   return 2;
 }
 
@@ -435,6 +485,10 @@ int main(int argc, char *argv[])
     return policy(argv[2]);
   if (argc != 1)
     return 2;
+  runner.truth(zero_divisors<unsigned>() && zero_divisors<short>(), "integer zero divisors");
+  runner.truth(signed_quotient_range<signed char>(), "signed char division boundaries");
+  runner.truth(signed_quotient_range<int>(), "int division boundaries");
+  runner.truth(signed_quotient_range<long long>(), "long long division boundaries");
   qualifier<Q::aligned_none>();
   qualifier<Q::aligned_low>();
   qualifier<Q::aligned_medium>();

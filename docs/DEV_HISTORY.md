@@ -13,7 +13,7 @@ The dates below refer to design decisions, implementation work or test runs. The
 | [Quaternion](../m3/quaternion/DEV_HISTORY.md) | Rotation conventions, API, and proposed Transform orientation |
 | [Math](../m3/math/DEV_HISTORY.md) | Geometry, common math, transforms, and matrix inversion |
 | [Detail](../m3/detail/DEV_HISTORY.md) | Shared type constraints, alignment, and arithmetic helpers |
-| [Tests](../tests/DEV_HISTORY.md) | GLM comparisons, termination cases, regression tests, and benchmarks |
+| [Tests](../tests/DEV_HISTORY.md) | Toolchains, independent imports, regression tests, GLM and DirectXMath comparisons, and benchmarks |
 
 ## Project changes
 
@@ -103,8 +103,66 @@ The build configuration dropped the inactive Contracts flags. Platform-specific 
 
 For 4×4 `float` matrices at runtime, `inverse` gained a cofactor path with selective residual checks and a fallback to `try_inverse`. Applications needing error details can call `try_inverse` directly. The [math history](../m3/math/DEV_HISTORY.md#2026-12-18--separate-the-optimization-goals-for-matrix-inversion) describes the decision criteria. The [measurements](../tests/DEV_HISTORY.md#2026-12-18--inverse-dispatch) cover throughput, numerical error and cases where the two interfaces disagreed on success.
 
+### 2026-12-18 · Publish a separate build guide
+
+Commit `06ca7f5` added the [build guide](BUILD.md) in English and Chinese. It covered Xmake and mcpp and explained how to match the compiler, ABI, language mode and standard library across module interfaces and consuming code. The Windows GCC example located the installation through `g++.exe` on `PATH`.
+
+### 2026-12-19 · Unify component-wise operations and rename axis-angle construction
+
+Commit `ec2bce5` made vector overloads of common, trigonometric, exponential and logarithmic functions [reuse scalar implementations](../m3/detail/DEV_HISTORY.md#2026-12-18--reuse-scalar-math-functions-for-vector-components). It renamed `try_from_axis_angle` to [`try_quat_from_axis_angle`](../m3/quaternion/DEV_HISTORY.md#2026-12-18--identify-the-quaternion-in-the-axis-angle-function-name) without changing the parameters or error handling. [Regression tests](../tests/DEV_HISTORY.md#2026-12-19--component-wise-operations-and-error-reporting) covered signed zeros, constant evaluation and error precedence.
+
 ### 2026-12-19 · Group implementation units by module
 
 The [vector](../m3/vector/vector.cppm) and [matrix](../m3/matrix/matrix.cppm) modules each gained a `:storage` partition and a type partition (`:vec` or `:mat`). The former `m3.vector.vec` and `m3.matrix.mat` modules and their separate storage and base modules were removed. `Vec` and `Mat` now own their storage directly. The shared [arithmetic and component-wise helpers](../m3/detail/detail.cppm) became the `:ops` and `:apply` partitions of `m3.detail`.
 
 Matrix columns still use `Vec`. The matrix type now imports `m3.vector`, so building it also builds the vector operators. Applications can continue to use `import m3;`. The change in module ownership requires rebuilding module artifacts and dependent code.
+
+### 2026-12-21 · Allow a choice of standard library and target architecture
+
+Commit `9542e20` removed the fixed x64 architecture from the [root configuration](../xmake.lua). Xmake now uses the platform default or the architecture specified on the command line. The [library target](../m3/xmake.lua) stopped forcing Clang to link libc++. GCC and MinGW Clang with libstdc++ link `stdc++exp` for `std::println`. A [standalone consumer](../tests/consumer/xmake.lua) inherited the C++26 requirement from the library target and ran the README example. See the [standard library checks](../tests/DEV_HISTORY.md#2026-12-20--numerical-limits-and-standard-library-selection).
+
+### 2026-12-21 · Revise matrix inverse checks and error classification
+
+`inverse` and `try_inverse` began sharing the adjugate calculation and an exact recovery algorithm with bounded workspace. The ordinary function performs additional checks when it detects numerical risk. The checked function also verifies full rank and both orders of multiplication. A zero pivot at working precision alone cannot establish singularity. The [error categories](API.md#inverseerror) distinguish confirmed singularity, result overflow, inconclusive computation and a failed verification. See the [inversion algorithm changes](../m3/math/DEV_HISTORY.md#2026-12-21--inverse-quality-rank-and-failure-classification).
+
+### 2026-12-21 · Switch to the online GLSL specification
+
+Commit `9542e20` removed the bundled GLSL 4.60 PDF. The [API reference](API.md#numerical-domains) links to the online chapter on built-in functions and describes M3Lib's overloads and numerical conventions separately.
+
+### 2026-12-22 · Organize the API reference by purpose
+
+Commit `f21f575` reorganized the English and Chinese [API references](API.md) following the layout of the cppreference mathematics pages. The index groups names by purpose and identifies the exporting modules and namespaces. Topic pages describe declarations, parameters and return values, with notes and examples. Function entries link to the [Errors section](API.md#errors) for error types, meanings, common causes and suggested actions. Internal links now use anchors generated from Markdown headings.
+
+### 2026-12-26 · Standardize C++ formatting
+
+Commit `95733e5` adopted Allman braces with the Microsoft preset in the [formatting configuration](../.clang-format) and removed obsolete, redundant and unrelated language options. The column limit increased from 80 to 100. Blocks, continuations and constructor initializer lists use two spaces. A `requires` clause aligns with its declaration. Wrapped parameter and argument lists use one item per line. Selected matrix initializers retain their row layout. Header and module import order stayed unchanged.
+
+Formatting checks with clang-format 23.1.8 covered 49 C++ files. C++ tokens, preprocessing directives and module imports matched the preceding revision. The same commit updated the default GCC version in the [mcpp manifest](../mcpp.toml) from 16.1.0 to 16.2.0.
+
+### 2026-12-27 · Unify test scripts and reference library updates
+
+Commit `ea3fa84` replaced PowerShell scripts with Python and separated import tests, numerical regressions and benchmarks. The [dependency updater](../tests/scripts/fetch.py) tracks the default branches of GLM and DirectXMath to include upstream fixes and optimizations. The [benchmark runner](../tests/scripts/benchmark.py) records the commits used so that comparisons can be reproduced. See the [test tool changes](../tests/DEV_HISTORY.md#2026-12-27--python-test-tools-and-upstream-references).
+
+### 2026-12-27 · Separate standard library specializations and suspend MSVC compiler support
+
+[Vectors](../m3/vector/DEV_HISTORY.md#2026-12-27--use-standard-range-formatting-for-vectors), [matrices](../m3/matrix/DEV_HISTORY.md#2026-12-27--format-matrices-by-column) and [quaternions](../m3/quaternion/DEV_HISTORY.md#2026-12-27--format-raw-quaternion-coefficients) gained individual `:std_support` interface partitions for standard library specializations. Delegating format parsing to `std::range_formatter` removed the custom parser and explicit exception throwing from the vector formatter.
+
+With only `std` and `m3.matrix` imported, MSVC reported C2027 when the program used the column vector's `std::tuple_size` specialization. An [isolated reproduction](../tests/DEV_HISTORY.md#2026-12-27--msvc-compilation-failure-when-importing-the-matrix-module-alone) showed that `cl.exe` selected the primary template when the specialization was reachable through a non-exported import. The project retained its module boundaries and marked toolchains using `cl.exe` as temporarily unavailable in the [README](../README.md).
+
+### 2026-12-28 · Define responsibilities for ordinary functions, checked functions and applications
+
+The design goal was to provide ordinary functions for routine graphics calculations and add `try_` forms where needed. Ordinary functions produce results directly, preserve the precision and numerical safeguards required in their documented domains, and guard against undefined operations such as division by zero before evaluation. Internal calculations can omit a repeated check when the necessary condition is already established.
+
+Checked functions apply their own success criteria and return a result or a reason for failure in `std::expected`. Both forms can share an algorithm and working precision. Mathematical operations do not explicitly throw exceptions. The application decides whether to skip an object, retry or log a failure. Callers handle exceptions from standard library formatting. See [choosing an interface](API.md#choosing-between-ordinary-and-try_-functions).
+
+### 2026-12-28 · Define ordinary arithmetic results and count pointer inputs
+
+A raw pointer carries no buffer length. [Vectors](../m3/vector/DEV_HISTORY.md#2026-12-28--count-pointer-inputs-and-enable-integer-division) and [matrices](../m3/matrix/DEV_HISTORY.md#2026-12-28--count-input-elements-and-enable-integer-division) switched from pointer-only construction to a pointer and an element count. The caller supplies a valid readable range. The constructor limits the copy to that range and fills any missing components with zeros.
+
+Ordinary integer division now produces a value for each component. The [checked functions](api/division.md#checked-integer-division) report the first error and its location because a substitute value can also be a valid quotient.
+
+[Integer addition, subtraction and multiplication](../m3/detail/DEV_HISTORY.md#2026-12-28--preserve-cancellation-in-integer-arithmetic) retain the low bits so that products and partial sums can cancel even after exceeding the component range. Subsequent [checks of the negation identities](../m3/detail/DEV_HISTORY.md#2026-12-29--verify-integer-negation-identities) established separate boundary behavior for negation and absolute value.
+
+### 2026-12-29 · Document the floating-point environment
+
+The [numerical domains](API.md#numerical-domains) now state the assumptions shared by division, normalization, interpolation and inversion. The caller supplies IEEE 754 arithmetic with round-to-nearest, ties to even, gradual underflow and traps disabled. Treating subnormal inputs as zero can change a divisor or erase a direction. M3Lib leaves the thread's modes unchanged. Operations may set status flags, and some runtime results cannot be computed in constant expressions. See the [regression results](../tests/DEV_HISTORY.md#2026-12-29--verify-integer-and-floating-point-boundaries).

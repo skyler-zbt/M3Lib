@@ -15,8 +15,9 @@
 3. [辅助类](#辅助类)
 4. [旋转约定](#旋转约定)
 5. [概要](#概要)
-6. [示例](#示例)
-7. [参阅](#参阅)
+6. [错误类型](#错误类型)
+7. [示例](#示例)
+8. [参阅](#参阅)
 
 ## 类型
 
@@ -25,12 +26,6 @@
 | 名称 | 说明 |
 | --- | --- |
 | [`Quat`](#quat) [`quat`](#quat) | 四元数类模板及其单精度别名 |
-
-由模块 `m3.math` 导出 · 命名空间 `m3`
-
-| 名称 | 说明 |
-| --- | --- |
-| [`RotationError`](#rotationerror) | 四元数归一化和轴角构造的错误（枚举） |
 
 ## 函数
 
@@ -95,7 +90,7 @@ M3Lib 采用右手系、主动旋转和列向量。绕 +Z 轴正向旋转四分�
 
 ```cpp
 template <c_FloatingPoint T, Qualifier Q = Qualifier::aligned_none>
-  requires c_Arithmetic<T>
+requires c_Arithmetic<T>
 class Quat;
 
 using quat = Quat<float>;
@@ -188,14 +183,6 @@ constexpr Quat<T, Q> conjugate(const Quat<T, Q>& q) noexcept;
 
 **返回值**　若 `q = (x, y, z, w)`，返回 `(-x, -y, -z, w)`。对于单位四元数，结果表示逆旋转。对一般四元数，在精确运算下，`q * conjugate(q)` 的向量部分为零，标量部分等于模长的平方。
 
-### RotationError
-
-```cpp
-enum class RotationError { zero_axis, zero_norm, non_finite_input };
-```
-
-[错误含义、常见原因及处理建议](../API.zh-CN.md#rotationerror)
-
 ### try_normalize
 
 ```cpp
@@ -230,6 +217,8 @@ try_quat_from_axis_angle(const Vec<3, T, Q>& axis, T radians) noexcept;
 **返回值**　设归一化后的转轴为 `u`，半角 `h = radians / 2`。所得旋转的向量部分为 `u * sin(h)`，标量部分为 `cos(h)`。
 
 **错误处理**　返回 [`RotationError`](../API.zh-CN.md#rotationerror) 中的 `zero_axis` 或 `non_finite_input`。角度非有限且转轴为零时，返回 `non_finite_input`。
+
+**注解**　函数检查转轴和角度的有效性。极大角度的旋转精度取决于标准库对半角正弦和余弦的计算，函数不另行验证角度误差。
 
 ### rotate
 
@@ -289,7 +278,7 @@ constexpr Vec<3, T, Q> transform_point(const Mat<4, 4, T, Q>& m,
 
 **返回值**　记齐次坐标乘积为 `(x, y, z, w) = m * (p.x, p.y, p.z, 1)`。若 `w != 0`，返回 `(x/w, y/w, z/w)`。若 `w == 0`，直接返回 `(x, y, z)`。这里使用精确的零比较。
 
-**注解**　矩阵乘积在除法前以 `T` 计算。即使投影后的坐标在范围内，整体缩放也可能使乘积溢出。
+**注解**　当 `w == 0` 时，整体缩放矩阵也会按相同比例缩放返回的分量。矩阵乘积在除法前以 `T` 计算。即使投影后的坐标在范围内，整体缩放也可能使乘积溢出。
 
 乘积含有非有限分量且 `w != 0` 时，函数可能在运行期用更宽的浮点类型重新计算。能否恢复有限结果取决于平台和输入范围。
 
@@ -322,9 +311,26 @@ constexpr Vec<3, T, Q> transform_direction(const Mat<4, 4, T, Q>& m,
 | `"{:n}"` | 省略前缀和方括号，得到 `0, 0, 0, 1`。 |
 | `"{::.2f}"` | 每个系数保留两位小数。 |
 
-**错误处理**　无效的格式说明（如 `"{:.2f}"`）无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 `std::format_error`，由调用方处理。
+**错误处理**　无效的格式说明（如 `"{:.2f}"`）无法通过编译期格式检查。运行期格式字符串无效时，标准库抛出 [`std::format_error`](../API.zh-CN.md#错误处理)。
 
 [示例 · 系数顺序](#系数顺序)
+
+## 错误类型
+
+由模块 `m3.math` 导出 · 命名空间 `m3`
+
+### RotationError
+
+```cpp
+enum class RotationError
+{
+  zero_axis,
+  zero_norm,
+  non_finite_input
+};
+```
+
+[错误含义、常见原因及处理建议](../API.zh-CN.md#rotationerror)
 
 ## 示例
 
@@ -334,7 +340,8 @@ constexpr Vec<3, T, Q> transform_direction(const Mat<4, 4, T, Q>& m,
 import std;
 import m3.quaternion;
 
-int main() {
+int main()
+{
   constexpr auto q = m3::quat::from_xyzw(1.f, 2.f, 3.f, 4.f);
   const auto [x, y, z, w] = q.to_xyzw();
   std::println("{} {} {} {}", x, y, z, w);
@@ -357,7 +364,8 @@ xyzw[1.00, 2.00, 3.00, 4.00]
 import std;
 import m3;
 
-int main() {
+int main()
+{
   const float angle = m3::radians(90.f);
   const auto x = m3::try_quat_from_axis_angle(m3::vec3{1.f, 0.f, 0.f}, angle);
   const auto y = m3::try_quat_from_axis_angle(m3::vec3{0.f, 1.f, 0.f}, angle);
@@ -382,7 +390,8 @@ int main() {
 import std;
 import m3;
 
-int main() {
+int main()
+{
   m3::Mat4<float> m{1.f};
   m(3, 0) = 5.f;
   const m3::vec3 v{2.f, 0.f, 0.f};

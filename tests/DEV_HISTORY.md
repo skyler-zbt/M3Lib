@@ -228,6 +228,12 @@ The [Release benchmark](benchmarks/benchmark_threeway.cpp) ran 44 cases per comp
 | MSVC `/O2` | 32.76 | 12.50 | 22.04 |
 | GCC `-O3` | 26.35 | 5.78 | 13.01 |
 
+### 2026-12-19 · Component-wise operations and error reporting
+
+Commit `ec2bce5` added constant-evaluation assertions for vector `step`, `smoothstep` and `clamp`. The tests covered signed zeros in `atan2` and `sqrt`, and a negative base with an odd exponent in `pow`. The axis-angle test confirmed that a non-finite angle takes precedence over a zero axis and yields `non_finite_input`. The inversion test also checked that the implementation at the time reported a zero pivot on retry after column scaling.
+
+GCC, Clang and MSVC each passed all 21 Release tests on Windows x64. GCC and Clang each ran 426,130 runtime checks and MSVC ran 425,150.
+
 ### 2026-12-19 · Module imports and storage layout
 
 Four standalone programs each import one module, [`m3.vector`](imports/test_import_vector.cpp), [`m3.matrix`](imports/test_import_matrix.cpp), [`m3.quaternion`](imports/test_import_quaternion.cpp) or [`m3.math`](imports/test_import_math.cpp). The [construction and access tests](regression/test_arithmetic.cpp) cover layout, borrowing and the return types of `get<I>`. The [matrix tests](regression/test_matrix.cpp) use custom types to verify that `c_MatrixLike` accepts column references and rejects columns returned by value.
@@ -280,10 +286,58 @@ On Windows x64, GCC 16.2.0, Clang 23.1.8 with libc++ and MSVC 19.52 each passed 
 
 The [matrix tests](regression/test_matrix.cpp) verify column order and dynamic precision on aligned columns. The [quaternion tests](regression/test_quaternion.cpp) cover the identity quaternion and raw non-unit coefficients. Both suites check the default prefix, its removal with `{:n}` and the caller's handling of `std::format_error` for precision specified at the wrong level.
 
-All six Windows x64 configurations above passed 25/25 tests again with the same skips. GCC and Clang each ran 431,846 checks per configuration and MSVC ran 430,854. All three Release builds passed the standalone consumer, formatted each type with its own module and `std`, reproduced both documentation examples and rejected both invalid format literals at compile time.
+Before the split into `:std_support` partitions, all six Windows x64 configurations above passed the 25 tests then in the suite with the same skips. GCC and Clang each ran 431,846 checks per configuration and MSVC ran 430,854. All three Release builds passed the standalone consumer, formatted each type with its own module and `std`, reproduced both documentation examples and rejected both invalid format literals at compile time.
 
 ### 2026-12-27 · Check standard library specializations through individual imports
 
 The [vector](imports/test_import_vector.cpp), [matrix](imports/test_import_matrix.cpp) and [quaternion](imports/test_import_quaternion.cpp) tests now format values using only the corresponding M3Lib module and `std`. The matrix test also checks column tuple traits, binding by reference and formatting a column without importing `m3.vector` directly.
 
-After the split into `:std_support` partitions, GCC 16.2.0 and Clang 23.1.8 with libc++ each passed 14 regular tests and 11 guards in both Debug and Release on Windows x64. Clang skipped the same 26 constant-evaluation assertions. Separate Release checks confirmed that both compilers reject the names `m3::Vec` and `m3::ivec2` with only `m3.matrix` imported and accept them after importing `m3.vector`. Both compilers reproduced the output of all six examples in the vector, matrix and rotation guides. MSVC was excluded from this run.
+After the split into `:std_support` partitions, GCC 16.2.0 and Clang 23.1.8 with libc++ each passed 14 regular tests and 11 guards in both Debug and Release on Windows x64. Clang skipped the same 26 constant-evaluation assertions. Separate Release checks confirmed that both compilers reject the names `m3::Vec` and `m3::ivec2` with only `m3.matrix` imported and accept them after importing `m3.vector`. Both compilers reproduced the output of all six examples in the vector, matrix and rotation guides.
+
+### 2026-12-27 · MSVC compilation failure when importing the matrix module alone
+
+In Windows x64 Release tests at commit `21a13f8`, MSVC 19.52.37032 (`cl.exe`) built the static library and passed 13 regular tests and 11 guards (24/25 in total). The [matrix import test](imports/test_import_matrix.cpp) imported only `std` and `m3.matrix`. Compilation failed with C2027 when the test queried `std::tuple_size` for the column vector. A separate program importing `m3` successfully formatted vectors, matrices and quaternions.
+
+GCC 16.2.0, Clang 23.1.8 with either libc++ or libstdc++, and clang-cl 22.1.3 with MSVC STL passed all 25 tests. All configurations except GCC skipped 26 constant-evaluation assertions. Both MSVC STL configurations also skipped three groups of checks requiring a wider `long double`.
+
+A four-file example reproduced a difference in template selection without M3Lib or the standard library. When an intermediate module imported the module defining a partial specialization without re-exporting it, MSVC 19.38, 19.44 and 19.52 selected the primary template. All three selected the partial specialization when the consumer imported that module directly or the intermediate module re-exported it.
+
+### 2026-12-27 · Compare returned and stored 8-bit integer quotients
+
+At `21a13f8`, a separate program constructed one-component `signed char` vectors from loop counters. With MSVC 19.52 optimizations enabled and both operands equal to `-128`, `try_divide` and `try_divide_into` both reported success. The returned quotient was `-1`. The stored quotient and the integer reference were both `1`.
+
+A single translation unit without M3Lib or modules reproduced the difference. Disabling optimization or loading the operands from storage at runtime gave `1` in both forms. The exhaustive checks passed on the other four Release configurations.
+
+### 2026-12-27 · Check interpolation between adjacent floating-point values
+
+Each of the five Release configurations at `21a13f8` tested one million pairs of adjacent `float` endpoints. The first endpoint lay in `[1, 2)` and the second was the next larger representable value. Multiplying nonnegative binary fractions below one by `0.3f` produced the weights. In each configuration, 43,202 [`m3::lerp`](../docs/api/common.md#lerp) results fell outside the closed interval between the endpoints. All `std::lerp` results for the same inputs stayed inside the interval.
+
+### 2026-12-28 · Move eight termination cases into value tests
+
+Null pointer construction, negation and absolute value at the signed minimum, and reversed clamp bounds gained defined results. The [test registration](xmake.lua) moved these eight cases into ordinary regression coverage. The three remaining [guards](scripts/guards.py) check vector indices, matrix columns and matrix rows. The [vector](imports/test_import_vector.cpp) and [matrix](imports/test_import_matrix.cpp) import tests also cover counted construction and both forms of integer division.
+
+On Windows x64, GCC 16.2.0 with libstdc++ and Clang 23.1.8 with either libc++ or libstdc++ each passed 14 regular programs and three guards in Debug and Release. The reported count rose from 431,846 to 444,597 runtime checks per configuration.
+
+### 2026-12-28 · Compare cancellation and saturation in integer arithmetic
+
+Each of the three toolchains processed 30,004 pairs of signed 32-bit integer vectors. Python arbitrary-precision integers provided the reference for the four-component dot product and the cross product of the first three components. The experiment compared [retaining low bits](../m3/detail/DEV_HISTORY.md#2026-12-28--preserve-cancellation-in-integer-arithmetic), saturating at each step and saturating only the final result after exact accumulation.
+
+In the cases constructed to exercise cancellation, 10,000 dot products and 9,997 cross product components had exact results within the element range. Saturating at each step changed all 10,000 dot products and 2,505 of those cross product components. Retaining low bits and saturating only the final result both matched the reference for these representable results.
+
+### 2026-12-29 · Verify integer and floating-point boundaries
+
+The [arithmetic](regression/test_arithmetic.cpp), [common math](regression/test_common_math.cpp) and [division](regression/test_division_output.cpp) tests added 309 checks for negation identities, independent saturation of `abs`, subnormal operands and results, and infinity divided by infinity. All six configurations used on December 28 passed 14 regular programs and three guards with 444,906 runtime checks per configuration. Three invalid-argument controls per configuration returned exit code 2.
+
+The numerical regressions on December 28 and 29 did not cover MSVC or clang-cl. GCC skipped no constant-evaluation assertions. Each Clang configuration skipped 26 assertions for `mod` and norms. The corresponding runtime cases passed.
+
+In each configuration, separate probes exhausted 131,072 signed and unsigned 8-bit input pairs and checked 557,056 values or diagnostic fields from 4,096 matrix pairs. Floating-point probes ran 497,019 reference checks, tested 21,168 division cases and verified the [floating-point environment](../docs/DEV_HISTORY.md#2026-12-29--document-the-floating-point-environment). All 15 instrumented Release probe runs matched their uninstrumented outputs.
+
+### 2026-12-29 · Compare division and negation loops
+
+On a Core i9-13980HX, the [three-way benchmark](benchmarks/benchmark_threeway.cpp) measured median `vec4/divide` times of 2.641 → 2.308 ns for GCC, 5.132 → 2.079 ns for Clang with libc++ and 5.094 → 2.078 ns for Clang with libstdc++. The comparison used the December 28 revision as the baseline. Maximum scaled errors matched across all 357 paired benchmark cases.
+
+Clang vectorized loops over independent vectors after the [division changes](../m3/detail/DEV_HISTORY.md#2026-12-29--limit-runtime-division-checks-to-zero-divisors). GCC still reported unsupported control flow for those loops. An extra group check improved some Clang return-by-value cases but slowed direct output. Separate GCC probes found a slower dependent `abs` loop and sensitivity to the output address when negating 4×4 integer matrices.
+
+### 2026-12-29 · Verify API examples
+
+The English and Chinese [API references](../docs/API.md) contained 16 complete examples with matching code and expected output. Each example compiled, linked and ran against Release module artifacts built with GCC and libstdc++, Clang and libc++, and Clang and libstdc++. All 48 runs matched the documented output, including the examples that import the vector, matrix and quaternion modules individually.

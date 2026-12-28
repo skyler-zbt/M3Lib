@@ -20,7 +20,7 @@ rebuilds the Release targets and saves a verbose log. Each comparison creates
 a new directory under `--output-directory`. Use `--mingw <root>` to select
 MinGW explicitly or `--jobs N` to limit Xmake's parallel jobs.
 
-Use `--skip-guards` to run the 14 regular programs without the 11 termination
+Use `--skip-guards` to run the 14 regular programs without the three termination
 checks when [MSVC Debug](../README.md#xmake) might show interactive dialogs.
 The report records this choice. To time a program without running tests,
 [run the executable directly](#running-an-executable-directly).
