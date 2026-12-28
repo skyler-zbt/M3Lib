@@ -24,3 +24,6 @@ contract_violations.log
 # Test dependencies and Python bytecode
 tests/third_party/
 tests/scripts/__pycache__/
+
+# Other
+laboratory/

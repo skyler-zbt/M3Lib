@@ -37,7 +37,7 @@ The [`m3` module](m3/m3.cppm) and its interface sources are in [`m3/`](m3/). The
 
 ## Documentation
 
-- [API reference](docs/API.md) · [Development history](docs/DEV_HISTORY.md)
+- [API reference](docs/API.md) · [Current design decisions](docs/CURRENT_DECISIONS.md) · [Development history](docs/DEV_HISTORY.md)
 - [Regression tests](tests/README.md) · [Benchmarks](tests/benchmarks/README.md)
 - The [GLSL built-in functions chapter](https://docs.vulkan.org/glsl/latest/chapters/builtinfunctions.html) defines the shader functions. See the M3Lib API reference for supported inputs and error behavior.
 
